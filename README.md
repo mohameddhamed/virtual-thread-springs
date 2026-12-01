@@ -1,10 +1,34 @@
 # Virtual Thread Springs — Spring Boot + Java 21
 
-> 📄 **MSc Thesis Document:** The complete compiled 92-page thesis PDF (62 chapter pages, Arabic pp. 1–65 from Contents through Chapter 8) is located at [**`overleaf/main.pdf`**](overleaf/main.pdf) ([Direct Download](https://raw.githubusercontent.com/mohameddhamed/virtual-thread-springs/main/overleaf/main.pdf)).  
+> 📄 **MSc Thesis Document:** The complete compiled 93-page thesis PDF (with Dedication & Acknowledgments front matter; 62 chapter pages, Arabic pp. 1–65 from Contents through Chapter 8) is located at [**`overleaf/main.pdf`**](overleaf/main.pdf) ([Direct Download](https://raw.githubusercontent.com/mohameddhamed/virtual-thread-springs/acknowledgments/overleaf/main.pdf)).  
 > 🛠️ **LaTeX Sources:** Complete TeX Live 2025 source tree is located in [**`overleaf/`**](overleaf/).
 
 A research demo application built for the thesis:
 **"Migrating Spring Boot MVC Systems to Java 21 Virtual Threads: Architecture, Risks, and Engineering Guidelines"**
+
+---
+
+## Acknowledgments & Dedication
+
+### Supervision & Academic Mentorship
+- **Dr. habil. Tamás Kozsik** *(Internal Supervisor)* — for his academic guidance, high standards, and sharp feedback that kept this thesis rigorous and focused from the first proposal to the final draft.
+- **Gregory Reynolds Morse** *(External Advisor)* — for his practical engineering perspective, thorough technical reviews, and candid advice that grounded this research in real-world systems thinking.
+
+### Family
+- **Mom & Dad** — for your unwavering support, patience, and belief in me across the distance. Mom, for setting the standard for curiosity and academic discipline; Dad, for teaching me how to think independently, stay resilient, and build things that last.
+- **My Brother** — for always having my back, keeping me grounded, and delivering the exact right joke whenever the pressure piled up.
+- **Little Zainouba** — for being the brightest part of every call home and a constant reminder not to take life too seriously.
+
+### Closing Note
+Completing this MSc at ELTE closes a demanding, unforgettable chapter in Budapest—one shaped by long nights, hard-earned lessons, and the people who stood by me through all of it.
+
+And finally, once all the charts, proofs, and figures are set aside:
+
+> *To F.T. — My Star, My Perfect Peace.*
+>
+> *This work is built on things that can be measured, tested, and proved. You are the one thing in my life that defies every measurement—and the quiet gravity that pulled me across the finish line. Everything before this page was only the prelude. Here is to closing the books, leaving the noise behind, and finally stepping into what is ours. Thank you for being my peace in the distance, my favorite certainty, and the chapter I have actually been waiting to begin.*
+>
+> *Budapest — December 2026*
 
 ---
 
