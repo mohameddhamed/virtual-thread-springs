@@ -6,7 +6,7 @@
 
 This dissertation strictly adheres to the research governance policies of the Faculty of Informatics, Eötvös Loránd University (ELTE), including the Academic Regulations for Students (Volume~2, Sections 74/A--E) and \textbf{Dean's Directive No.~1/2026 (III. 26.)} on the use of Artificial Intelligence tools in higher education, research, and thesis preparation~\cite{elteikAiPolicy}.
 
-Table~\ref{tab:governance} summarizes the research governance, data licensing, ethical boundaries, and AI disclosure record.
+Table~\ref{tab:governance} summarizes the research governance, data licensing, privacy boundaries, and AI disclosure record.
 
 \begin{table}[htbp]
   \centering
@@ -16,13 +16,13 @@ Table~\ref{tab:governance} summarizes the research governance, data licensing, e
     \toprule
     \textbf{Governance Area} & \textbf{Status and Authority} & \textbf{Evidence Location} & \textbf{Residual Risk or Action} \\
     \midrule
-    Ethics and Consent & Not applicable (systems engineering study). & No human subjects, personal data, or clinical interventions involved. & None; zero personal or sensitive user data processed. \\
+    Ethics and Consent & Not applicable (systems engineering study). & No human subjects, personal data, or clinical interventions in benchmarks. & None; zero personal or sensitive user data in benchmark payloads. \\
     \addlinespace
-    Privacy and Confidentiality & Local evidence archive. & The source is in the repository. Raw telemetry requires the evidence archive. & All runtime passwords in scripts are local test dummies (e.g., \texttt{postgres:\allowbreak thesis}). \\
+    Privacy and Packaging & Segregated scientific vs.\ institutional channels. & Redacted reviewer archive built by \texttt{scripts/\allowbreak build\_\allowbreak reviewer\_\allowbreak bundle.py}; raw telemetry in \texttt{virtual-threads-\allowbreak raw-evidence.\allowbreak tar.gz}. & Official admin forms containing student identifiers are kept out of the public scientific bundle; script passwords are local test dummies (\texttt{postgres:\allowbreak thesis}). \\
     \addlinespace
     Data and Artifact Licences & Open-source distribution under the MIT License. & \texttt{LICENSE} file in repository root; evaluated dependencies are Apache~2.0, MIT, or EPL-2.0. & Third-party components retain their own licences. \\
     \addlinespace
-    AI Assistance & Declared under Dean's Directive 1/2026 (Annex~3). & Table~\ref{tab:ai-usage-breakdown}; signed PDF on file for prior revision (\path{Declaration_on_the_use_of_AI_tools_DG1EWF_signed.pdf}); updated Annex~3 draft awaiting review and re-signing. & Zero AI-generated data; all empirical data originates from physical hardware executions. \\
+    AI Assistance & Declared under Dean's Directive 1/2026 (Annex~3). & Table~\ref{tab:ai-usage-breakdown}; \path{Declaration_on_the_use_of_AI_tools_DG1EWF_signed.pdf} signed 1~Dec~2026 covering the final 92-page post-audit revision. & Zero AI-generated empirical data; full AI interaction logs retained privately per policy. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -36,10 +36,10 @@ In accordance with Annex~3 of Dean's Directive 1/2026, Table~\ref{tab:ai-usage-b
   \centering
   \footnotesize
   \linespread{1.02}\selectfont
-  \renewcommand{\arraystretch}{0.94}
+  \renewcommand{\arraystretch}{0.92}
   \caption[Detailed inventory of generative AI tool usage.]{Detailed inventory of generative AI tool usage (Dean's Directive 1/2026 Annex 3).}
   \label{tab:ai-usage-breakdown}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}@{}}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.23\textwidth}@{}}
     \toprule
     \textbf{Purpose} & \textbf{Method and Critical Adaptation} & \textbf{AI Tool Used} & \textbf{Thesis Scope / Location} \\
     \midrule
@@ -53,18 +53,18 @@ In accordance with Annex~3 of Dean's Directive 1/2026, Table~\ref{tab:ai-usage-b
     \addlinespace[2pt]
     Evidence Reconciliation & Recomputed table cells from frozen runs, checked citations, refined matrix terminology, and rebuilt PDF. & OpenAI Codex / GPT-6.2 Sol & Abstract, Kivonat, Ch.~\ref{ch:introduction}--\ref{ch:conclusion}, App.~\ref{app:reproducibility}--\ref{app:own-results-tdk}, bibliography. \\
     \addlinespace[2pt]
-    Pre-Submission Verification & Audited Checkpoint~2--4 gates, expanded parameterized JUnit locks (\texttt{9/9}), and aligned 543-file counts and App.~\ref{app:own-results-tdk}. & Google Gemini (Antigravity) & Ch.~\ref{ch:introduction}, \ref{ch:artifact}, App.~\ref{app:reproducibility}--\ref{app:own-results-tdk}, test suite, Annex~3. \\
+    Pre-Submission Polish & Archived Table~A.2 after integrating citations into Ch.~\ref{ch:related-work}--\ref{ch:background}; relocated Table~\ref{tab:symptom-disambiguation}; added Figs.~\ref{fig:carrier-lifecycle}, \ref{fig:ch6-strata-panels}; aligned App.~\ref{app:submission} and Annex~3. & Google Gemini (Antigravity) & Abstract, Kivonat, Ch.~\ref{ch:introduction}--\ref{ch:conclusion}, App.~\ref{app:reproducibility}--\ref{app:own-results-tdk}, figure pipeline, Annex~3 (25~Nov signed PDF). \\
     \addlinespace[2pt]
-    Editorial, Structural \& Visual Polish & Archived Table~A.2 after integrating 12 citations into Ch.~\ref{ch:related-work}--\ref{ch:background}; relocated Table~\ref{tab:symptom-disambiguation}; added Figs.~\ref{fig:carrier-lifecycle}, \ref{fig:ch6-strata-panels}; tightened App.~\ref{app:submission}; calibrated rhetoric and audits. & Google Gemini (Antigravity) & Abstract, Kivonat, Ch.~\ref{ch:introduction}--\ref{ch:conclusion}, App.~\ref{app:reproducibility}--\ref{app:submission}, figure pipeline/tests, unsigned Annex~3. \\
+    Post-Audit Remediation & Added Dundov~et~al.\ (2026) column and 51-entry crosswalk; unified nearest-rank Stratum~8 quantiles; expanded JUnit concurrency/failure tests (\texttt{13/13}); built redacted bundler; calibrated terminology, HotSpot filename, and Fig.~\ref{fig:ch6-strata-panels}/App.~\ref{app:reproducibility} layout. & Google Gemini (Antigravity) & \path{references.bib}, Ch.~\ref{ch:introduction}--\ref{ch:conclusion}, App.~\ref{app:reproducibility}--\ref{app:own-results-tdk}, \path{scripts/}, \path{src/test/java/}, statements/abstracts. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-All tools listed in Table~\ref{tab:ai-usage-breakdown} operated strictly on student-executed empirical data and verified source artifacts; the previously signed declaration (\path{Declaration_on_the_use_of_AI_tools_DG1EWF_signed.pdf}) is preserved alongside the updated unsigned Annex~3 files for author review and re-signing.
+All tools listed in Table~\ref{tab:ai-usage-breakdown} operated strictly on student-executed empirical data and verified source artifacts; the signed 1~December Annex~3 PDF (\path{Declaration_on_the_use_of_AI_tools_DG1EWF_signed.pdf}) and standalone signed own-result statement (\path{Student_Result_Statement_DG1EWF_signed.pdf}) accompany the submission package.
 
 \subsection{Strict Exclusions and Independent Authorship Guarantees}
 \begin{enumerate}
   \item \textbf{Zero AI Generation of Empirical Data:} No benchmark results, throughput metrics, latency distributions, JFR pinning events, or host CPU telemetry were generated, simulated, or interpolated by artificial intelligence. Every data point reported in this dissertation originates exclusively from physical benchmark executions on dedicated bare-metal hardware.
-  \item \textbf{Independent Theoretical Attribution:} All theoretical derivations (e.g., Amdahl single-server saturation, Little's Law response-time calculations, and Downstream Bottleneck Shift Law), research question closures, and the Three-Tier Concurrency Taxonomy reflect the author's independent intellectual analysis.
-  \item \textbf{Primary Source Literature Audits:} All cited literature, OpenJDK JEP specifications, and HotSpot C++ runtime source implementations (\path{continuationFreeze.cpp}, \path{VirtualThread.java}) were independently verified against primary authoritative sources.
+  \item \textbf{Independent Experimental Design and Interpretation:} The experimental design, Spring Boot/C JNI implementation, research question closures, and engineering migration framework reflect the author's independent engineering judgment and verification, with AI restricted to scaffolding, cross-checking, figure formatting, and prose calibration as disclosed above.
+  \item \textbf{Primary Source Literature Audits:} All cited literature, OpenJDK JEP specifications, and OpenJDK \texttt{jdk-21.0.8-ga} source paths (\path{continuationFreezeThaw.cpp}, \path{VirtualThread.java}, \path{AbstractQueuedSynchronizer.java}) were checked against primary records.
 \end{enumerate}

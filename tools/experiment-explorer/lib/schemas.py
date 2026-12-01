@@ -179,8 +179,8 @@ class ArtifactCensusRecord:
 
 @dataclass
 class PersistenceTrialRecord:
-    """Trial record for Stratum 8 (Treatment B) and Stratum 7 (Treatment A) persistence experiments."""
-    treatment: str  # 'Treatment A (Pre-Acquisition Delay Control)' or 'Treatment B (Connection-Held Contention)'
+    """Trial record for Stratum 8 (Held-Connection) and historical Stratum 7 persistence experiments."""
+    treatment: str
     pool_size: int
     trial: int
     run_id: str
@@ -195,8 +195,8 @@ class PersistenceTrialRecord:
     mean_pending: float
     peak_pending: float
     total_timeouts: int
-    jfr_pinning_events: int
-    status: str  # 'admitted_ablation' or 'excluded_methodological_flaw'
+    jfr_pinning_events: Optional[int]  # None when JFR was not recorded (e.g., Docker PG)
+    status: str
     manifest_file: Optional[str] = None
     k6_file: Optional[str] = None
     jfr_file: Optional[str] = None

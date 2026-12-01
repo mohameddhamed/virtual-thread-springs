@@ -13,10 +13,10 @@
 * **Neptun Code:** `DG1EWF`
 * **Academic Programme:** Computer Science MSc — Software Architecture Specialization
 * **Document Title:** *Migrating Spring Boot MVC Systems to Java 21 Virtual Threads: Architecture, Risks, and Engineering Guidelines*
-* **Approved Request Identifier:** `IK-ZVMSC_EN2_155` (Approved: 2026.10.27)
+* **Registration Identifier:** `IK-ZVMSC_EN2_155` (2026.10.27)
 * **Supervisory Team:**
   * **Internal Faculty Supervisor:** Dr. habil. Tamás Kozsik (Associate Professor, Head of Department of Programming Languages and Compilers, ELTE)
-  * **External Thesis Advisor / Research Supervisor:** Gregory Reynolds Morse (`morse@inf.elte.hu`, Lecturer and MSc in Computer Science, ELTE)
+  * **External Thesis Advisor:** Gregory Reynolds Morse (`morse@inf.elte.hu`, Lecturer and MSc in Computer Science, ELTE)
 * **Final Examination Subjects:** *Project Management*, *Advanced Java programming*, *Scalable enterprise applications*
 * **Submission Date / Term:** Autumn Semester 2026/2027
 
@@ -24,59 +24,59 @@
 
 ## 1. Magyar Nyelvű Hallgatói Eredménykimutatás (Official Hungarian Statement)
 
-> **Karakterszám-ellenőrzés:** 3 836 karakter (szóközökkel együtt; szigorúan megfelel az OTDK Informatikatudományi Szekció által előírt 2 000–4 000 karakteres terjedelemnek).
+> **Karakterszám-ellenőrzés:** 2 919 karakter (szóközökkel együtt; 2 530 karakter szóközök nélkül; megfelel a 2 000–4 000 karakteres terjedelemnek).
 
-A diplomamunka és a kapcsolódó TDK-dolgozat szerzője, Hamed Mohamed (Neptun-kód: DG1EWF) kijelenti, hogy a kutatásban bemutatott elméleti következtetések, szoftveres mérőrendszerek, kísérleti eredmények és mérnöki iránymutatások a saját önálló szellemi és technikai munkájának eredményei, a témavezetők (Dr. habil. Kozsik Tamás és Gregory Reynolds Morse) szakmai irányítása mellett.
+A dolgozat szerzője, Hamed Mohamed (DG1EWF), az ELTE Informatikai Kar okleveles informatikus (MSc) szakos hallgatója kijelenti, hogy a kísérleti tervezés, a Spring Boot 3.5.12 MVC mérőkörnyezet és natív C könyvtár megvalósítása, a mérések végrehajtása, valamint a tudományos következtetések és műszaki értelmezések saját önálló munkájának eredményei, Dr. habil. Kozsik Tamás belső témavezető és Gregory Reynolds Morse külső konzulens szakmai irányítása mellett.
 
-A hallgató önálló tudományos és mérnöki eredményei az alábbi pontokban foglalhatók össze:
+A hallgató önálló műszaki és empirikus eredményei:
 
-1. Demonstrációs és mérési infrastruktúra megtervezése és megvalósítása: A hallgató önállóan tervezte és implementálta a Spring Boot 3.5.12 MVC alapú kísérleti rendszert (virtual-threads-demo), beleértve a beágyazott Tomcat 10.1.52 kiszolgálót, a HikariCP 6.3.3 kapcsolatkészletet, a ThreadLocal kontextuskezelést, valamint a C nyelven írt natív dinamikus könyvtárat (libnativeblocking.dylib). A teljes mérési környezetet független JUnit 5 integrációs tesztekkel látta el (9/9 sikeres lefutás).
+1. Mérőkörnyezet és tesztrendszer megvalósítása: A hallgató megtervezte és implementálta a Spring Boot 3.5.12 MVC alkalmazást (Tomcat 10.1.52, HikariCP 6.3.3, ThreadLocal tisztítás és libnativeblocking.dylib natív C könyvtár), 13/13 JUnit 5 konkurencia- és hibakezelési integrációs teszttel.
 
-2. 125 fizikai mérés végrehajtása és 8 kísérleti réteg particionálása: A hallgató nyolc egymástól független kísérleti réteget (strata) alakított ki és hajtott végre zárt hurkú k6 terhelési profillal. A mérések során 543 nyers állományt (~1,05 GB) rögzített (k6 JSON streams, JFR bináris nyomkövetések, OS folyamattelemetria), amelyeket SHA-256 ellenőrzőösszegekkel fagyasztott be a docs/evidence-freeze/ könyvtárban a nyílt tudomány elvei szerint.
+2. 125 fizikai mérés végrehajtása és nyolcrétegű katalogizálás: A hallgató 125 zárt hurkú k6 mérést hajtott végre nyolc elkülönített rétegben, 543 helyi nyers állományt (~1,05 GB: k6 JSON, JFR, OS/pool telemetria) SHA-256 ellenőrzéssel archiválva.
 
-3. Kétablakos kiértékelési szabvány és a sorosítási plafon bizonyítása: A hallgató azonosította a k6 bemelegedési szakaszának torzító hatását, és bevezette a kétablakos (whole-run vs. steady-state hold) elemzési módszertant. Bizonyította, hogy a Java 21 alatt a synchronized blokk ReentrantLock-ra cserélése megszünteti a hordozószál-rögzítést (108-ról 0-ra), de az átvitel változatlan marad (1.956 vs. 1.967 req/s), igazolva az Amdahl-törvény érvényesülését (mu ~ 2.0 req/s).
+3. Kétablakos tartási protokoll és a sorosítási korlát vizsgálata: A hallgató kétablakos (teljes megfigyelt tartam vs. 30 s állandó terhelésű tartási ablak) elemzést vezetett be. Java 21.0.8 alatt a synchronized ReentrantLock-ra cserélése 108-ról 0-ra csökkentette a küszöbérték feletti (>= 20 ms) JFR rögzítéseket, miközben az átvitel hasonló maradt (1.956 vs. 1.967 req/s; 176 vs. 177 kérés; soros korlát mu = 2.0 req/s), a három medián mintaszórása s = 16.34 vs. 0.82 ms volt.
 
-4. OpenJDK HotSpot forráskód-audit: A hallgató önállóan elemezte a HotSpot C++ forráskódját (continuationFreeze.cpp, continuation.cpp, VirtualThread.java), feltárva a freeze_result állapotgépet és az ObjectMonitor általi szálrögzítés alacsony szintű mechanizmusát, valamint annak feloldását a JDK 24 JEP 491 tervezetében.
+4. OpenJDK jdk-21.0.8-ga forráskód-vizsgálat: A hallgató elemezte a HotSpot continuationFreezeThaw.cpp, VirtualThread.java és AbstractQueuedSynchronizer.java forrásfájljait, valamint az OpenJDK 24.0.2 (JEP 491) monitor-változását.
 
-5. A JNI natív hordozó-kiéheztetés és diagnosztikai vakfolt felfedezése: A hallgató kimutatta, hogy a blokkoló natív rendszerhívások (POSIX nanosleep) a hordozószálat operációs rendszer szintű Darwin/Mach várakozási állapotba kényszerítik, miközben a CPU-kihasználtság minimális (~1.04%), és a Java Flight Recorder egyetlen jdk.VirtualThreadPinned eseményt sem rögzít, rejtett skálázódási kockázatot képezve.
+5. JNI hordozó-foglalás és JFR-korlátok feltárása: Mérésekkel igazolta, hogy a POSIX nanosleep() hívások 1.97 req/s átvitelt és 1.06% folyamat-CPU-t eredményeznek Java 21.0.8 alatt, miközben az aktív JFR 0 küszöbérték feletti eseményt rögzít mind a 27 JNI-mérésben.
 
-6. Faktoriális perzisztencia-abláció (Stratum 8) és a Lefelé Tolódó Szűk Keresztmetszet Törvénye: A hallgató feltárta az /orders korábbi konstrukciós hibáját, és megtervezte a kétkezeléses faktoriális kísérletet. Igazolta, hogy a kapcsolatot blokkoló hívás alatt tartó virtuális szálak rögzítés nélkül lekapcsolódnak a hordozóról, ám a szűk keresztmetszet teljes egészében a HikariCP kapcsolatkészletbe tolódik át, ahol az átvitelt szigorúan a Little-törvény diktálta kapacitás határozza meg (X = K / T_hold).
+6. Kampányon belüli HikariCP-skálázás (Stratum 8): A hallgató megtervezte a kapcsolattartásos OrderService kezelést; a Stratum 8 mérésekben 0 küszöbérték feletti JFR esemény mellett a K=1->10 bővítés 3.27-ről 32.60 req/s-ra nőtt (p50: 14 898.6 -> 1 431.2 ms) a Little-féle korláton (X <= K / E[T_lease]) belül.
 
-7. Háromszintű Párhuzamossági Taxonómia és migrációs keretrendszer: A hallgató rendszerezte az eredményeket a Háromszintű Taxonómiába (I. szint: Virtuális Szál Ütemezhetőség; II. szint: Alkalmazás Kölcsönös Kizárás; III. szint: Háttér Kapacitáskorlát), formalizált 5 kötelező architekturális szabályt, 4 helyességmegőrző refaktorálási mintát és egy determinisztikus döntési fát a mérnökök számára.
+7. Háromszintű Taxonómia és feltételes migrációs keretrendszer: A hallgató öt verzió- és terhelésfüggő szabályt, négy refaktorálási mintát és egy döntési mátrixot dolgozott ki az esettanulmány korlátai között.
 
-A hallgató igazolja a Dékáni Utasítás 1/2026 előírásainak teljes körű betartását: mesterséges intelligencia eszközöket kizárólag nyelvi stilizálásra és kódvázlatok gyorsítására vett igénybe pontszerű közzététel mellett, az összes kísérleti adat, kód és tudományos konklúzió saját önálló munkája.
+A Dékáni Utasítás 1/2026 előírásai szerint a hallgató az Annex 3 nyilatkozatban tételesen feltüntette az MI-eszközök szerepét (szövegszerkesztés, Python/JUnit vázak és ellenőrző szkriptek, ábragenerálás, metrika-összevetés és szerkesztői auditok); minden nyers mérési adat, programkód-architektúra és végső értelmezés a hallgató önálló munkája és ellenőrzése.
 
 ---
 
 ## 2. English Student-Result Statement
 
-> **Character Count Verification:** 3,877 characters (including spaces; strictly compliant with the official 2,000–4,000 character requirement).
+> **Character Count Verification:** 3,100 characters (including spaces; 2,676 without spaces; compliant with the 2,000–4,000 character requirement).
 
-The author of this MSc thesis and accompanying TDK paper, Hamed Mohamed (Neptun: DG1EWF), declares that the theoretical formulations, experimental testbeds, benchmark executions, empirical discoveries, and engineering guidelines presented in this work represent his own independent intellectual and technical contributions, conducted under the academic guidance of his supervisors (Dr. habil. Tamás Kozsik and Gregory Reynolds Morse).
+The author, Hamed Mohamed (Neptun: DG1EWF), candidate for the MSc in Computer Science (Software Architecture Specialization) at Eötvös Loránd University, declares that the experimental design, Spring Boot 3.5.12 MVC testbed and C native library implementation, physical benchmark execution, and engineering interpretations presented in this thesis and TDK paper represent his own independent work under the supervision of Dr. habil. Tamás Kozsik (Internal) and Gregory Reynolds Morse (External).
 
-The student's independent scientific and engineering contributions comprise seven verified areas:
+The student's bounded scientific and engineering contributions comprise seven areas:
 
-1. Design and Implementation of the Empirical Testbed: The student independently designed and implemented the full Spring Boot 3.5.12 MVC benchmarking application (virtual-threads-demo), including Tomcat 10.1.52 virtual thread integration, HikariCP 6.3.3 connection pooling, ThreadLocal request context propagation, and a custom native POSIX C shared library (libnativeblocking.dylib). The system is validated by an automated JUnit 5 test suite executing with 9/9 passing assertions across all locking modes and boundaries.
+1. Empirical Testbed and Concurrency Verification Suite: Designed and implemented the Spring Boot 3.5.12 MVC application (Tomcat 10.1.52, HikariCP 6.3.3, ThreadLocal cleanup, and libnativeblocking.dylib C library) backed by 13/13 JUnit 5 concurrency, failure-path, and JNI tests.
 
-2. Execution and Forensic Auditing of 125 Benchmark Trials across 8 Strata: The student structured and executed 125 physical benchmark trials across eight non-overlapping experimental strata under closed-loop k6 load profiles. He captured and cataloged 543 raw artifacts totaling ~1.05 GB (k6 JSON streams, JFR binary recordings, and OS process telemetry), freezing the normalized corpus in docs/evidence-freeze/ with cryptographic SHA-256 checksums under open-science reproducibility standards.
+2. Execution and Checksum Inventory of 125 Trials across 8 Strata: Executed 125 closed-loop k6 benchmark runs across eight non-overlapping strata, cataloging 543 local raw files (~1.05 GB of k6 JSONL, JFR, and OS/pool telemetry) verified against SHA-256 checksums.
 
-3. Formulation of Dual-Window Analysis and Proof of the Serialization Ceiling: The student identified the distorting effects of benchmark warm-up ramps and instituted the dual-window analysis standard (whole-run vs. steady-state hold). He proved that under Java 21, refactoring from synchronized to ReentrantLock eliminates carrier pinning events (108 to 0) while producing identical throughput (1.956 vs. 1.967 req/s), demonstrating that carrier unpinning cannot overcome Amdahl's serialization ceiling (mu ~ 2.0 req/s).
+3. Dual-Window Hold Protocol and Serialization Bound: Formalized the dual-window analysis (observed whole-run span vs. 30 s constant-VU hold window) under a unified nearest-rank HTTP metric contract. Showed under Java 21.0.8 single-carrier runs that refactoring synchronized to ReentrantLock reduced qualifying JFR pins (>= 20 ms) from 108 to 0 while yielding similar hold throughput (1.956 vs. 1.967 req/s; 176 vs. 177 completions; bound mu = 2.0 req/s) and trial-median sample SD s = 16.34 vs. 0.82 ms.
 
-4. Low-Level HotSpot C++ Source Audit: The student conducted an independent source audit of OpenJDK HotSpot (continuationFreeze.cpp, continuation.cpp, VirtualThread.java), identifying the freeze_result state machine and the exact low-level pinning mechanisms of ObjectMonitor, contrasting them with the unpinning architecture introduced in JDK 24 JEP 491.
+4. OpenJDK Source Inspection: Audited HotSpot continuationFreezeThaw.cpp, VirtualThread.java, and AbstractQueuedSynchronizer.java (tag jdk-21.0.8-ga), contrasted with OpenJDK 24.0.2 (JEP 491) monitor unpinning.
 
-5. Discovery of Silent JNI Carrier Starvation and Diagnostic Blind Spots: The student proved that blocking native system calls (POSIX nanosleep) capture carrier threads in Darwin/Mach OS wait states while CPU utilization remains minimal (~1.04%), with Java Flight Recorder emitting zero jdk.VirtualThreadPinned events, demonstrating an observability gap in enterprise monitoring.
+5. JNI Carrier-Occupation Observability Gap: Showed across 27 multi-JDK runs that POSIX nanosleep() downcalls throttle Java 21.0.8 hold throughput to 1.97 req/s at 1.06% process CPU while active JFR records 0 qualifying pinning events (>= 20 ms).
 
-6. Factorial Persistence Ablation (Stratum 8) and the Bottleneck Shift Law: The student uncovered the pre-acquisition delay flaw in the legacy /orders baseline and designed the Two-Treatment Factorial Persistence experiment. He demonstrated that virtual threads holding connections unmount cleanly without carrier pinning, but queue formation shifts into the HikariCP pool, where throughput is strictly constrained by Little's Law (X = K / T_hold).
+6. Within-Campaign Persistence Scaling (Stratum 8): Implemented connection-held OrderService delaying and evaluated pool scaling within Stratum 8 (Java 21.0.12.1, 50 VUs): active JFR recorded 0 qualifying pins while K=1 to K=10 scaled hold throughput from 3.27 to 32.60 req/s (nearest-rank hold p50: 14,898.6 to 1,431.2 ms) within Little's bound (X <= K / E[T_lease]).
 
-7. The Three-Tier Concurrency Taxonomy and Migration Framework: The student synthesized the research findings into the Three-Tier Concurrency Taxonomy (Tier I: Schedulability; Tier II: Mutual Exclusion; Tier III: Backend Capacity), formalizing 5 mandatory architectural rules, 4 correctness-preserving refactorings, and a migration decision tree.
+7. Three-Tier Concurrency Taxonomy and Conditional Migration Framework: Synthesized the Three-Tier Taxonomy, five version- and workload-conditional rules, four refactoring patterns, and a workload-scoped triage matrix within single-host, closed-loop, and N=3 descriptive bounds.
 
-Compliance with Dean's Directive 1/2026 is fully observed: generative AI was used solely for prose polishing and script templates with point-of-use disclosure, while all empirical data, source code, and scientific conclusions are the student's independent work.
+In compliance with Dean's Directive 1/2026 and Annex 3, generative AI tools were used transparently for prose drafting/polish, Python/JUnit scaffolding, PGFPlots data generation, metric reconciliation, and editorial audits; all physical measurements, code decisions, and scientific interpretations were executed and verified independently by the student.
 
 ---
 
 ### Authorship and Integrity Declaration
 
-I hereby confirm that the above statement reflects the verifiable reality of my research and thesis development. All reused concepts, libraries, and prior publications have been attributed in the bibliography, and point-of-use disclosures have been embedded in each chapter in strict compliance with ELTE regulations.
+I hereby confirm that the above statement reflects the verifiable reality of my research and aligns consistently with Annex 3 of Dean's Directive 1/2026. All reused concepts, libraries, and prior publications are attributed in the bibliography, and point-of-use disclosures are embedded across the dissertation.
 
-Budapest, 2026.11.25  
-Student Signature: `[Pending physical/electronic signature after author review — Hamed Mohamed (DG1EWF)]`
+Budapest, 2026.12.01  
+Student Signature: `Signed physically/electronically by Hamed Mohamed (DG1EWF) on 2026.12.01 in Student_Result_Statement_DG1EWF_signed.pdf`

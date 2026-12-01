@@ -28,10 +28,10 @@ Setting this property configures Tomcat to dispatch incoming HTTP requests to an
 \subsection{Bottlenecks after Enabling Virtual Threads}
 Replacing a bounded request-thread pool changes where requests wait. Four limits motivate the experiments:
 \begin{enumerate}
-  \item \textbf{Domain Serialization Ceiling:} Enterprise workflows frequently contain shared mutable state protected by mutual exclusion (such as Java intrinsic monitors, explicit locks, or database table locks). By Amdahl's Law~\cite{Amdahl1967}, if an operation contains a serial duration $D$, the maximum system service rate is fundamentally bounded by $\mu = 1/D$, irrespective of whether requests are served by platform threads or virtual threads.
-  \item \textbf{Carrier Pinning Hazards:} In Java 21, when a virtual thread blocks inside an intrinsic monitor (\texttt{synchronized} block or method), the JVM runtime cannot unmount the virtual thread from its carrier thread. This phenomenon---\emph{monitor pinning}---locks the underlying OS platform thread in place. Under concurrent load, carrier threads are rapidly exhausted, starving the entire scheduler.
-  \item \textbf{Silent Native Carrier Captivity:} When a virtual thread invokes native code via the Java Native Interface (JNI), blocking POSIX system calls (e.g., \texttt{nanosleep()}) execute entirely outside HotSpot continuation management. The OS carrier thread is captured in an unmanaged wait state, starving the virtual thread pool without generating any Java Flight Recorder (JFR) pinning telemetry.
-  \item \textbf{Downstream Connection Pool Exhaustion:} In relational persistence, holding a database connection across a blocking operation shifts queueing entirely to the JDBC connection pool. Even though virtual threads unmount cleanly without pinning carrier threads, total throughput is capped by pool capacity ($X_{\text{max}} = K / T_{\text{hold}}$), causing queue formation at the database pool checkout tier.
+  \item \textbf{Domain Serialization Ceiling:} Enterprise workflows frequently contain shared mutable state protected by mutual exclusion (such as Java intrinsic monitors, explicit locks, or database table locks). By single-server queueing capacity (distinct from Amdahl's parallel speedup formula~\cite{Amdahl1967}), if an operation contains a serial critical section of duration $D$, the maximum service rate per lock instance is bounded by $\mu = 1/D$, irrespective of whether requests are served by platform threads or virtual threads.
+  \item \textbf{Carrier Pinning Hazards:} In Java 21, when a virtual thread blocks inside an intrinsic monitor (\texttt{synchronized} block or method), the JVM runtime cannot unmount the virtual thread from its carrier thread. This phenomenon---\emph{monitor pinning}---locks the underlying OS platform thread in place. Under concurrent load, carrier threads are rapidly exhausted, starving the scheduler.
+  \item \textbf{Silent Native Carrier Captivity:} When a virtual thread invokes native code via the Java Native Interface (JNI), blocking POSIX system calls (e.g., \texttt{nanosleep()}) execute outside HotSpot continuation management. The OS carrier thread is occupied during the native call, starving a constrained virtual thread pool without emitting Java Flight Recorder (JFR) pinning telemetry.
+  \item \textbf{Downstream Connection Pool Exhaustion:} In relational persistence, holding a database connection across a blocking operation shifts queueing to the JDBC connection pool. Even when virtual threads unmount without triggering thresholded JFR pinning events, throughput remains bounded by Little's operational pool capacity ($X \le K / E[T_{\text{lease}}]$), causing queue formation at the database pool checkout tier.
 \end{enumerate}
 
 \section{Programme and Specialisation Fit}
@@ -73,9 +73,9 @@ To ensure answerability and structured empirical evaluation, Table~\ref{tab:rese
     \toprule
     \textbf{ID} & \textbf{Operational Focus} & \textbf{Treatment \& Variables} & \textbf{Intended Evidentiary Criteria} \\
     \midrule
-    RQ1 & Carrier pinning vs.\ domain serialization ceiling & Factorial matrix: Tomcat platform vs.\ virtual threads; \texttt{synchronized} vs.\ \texttt{ReentrantLock} vs.\ no-lock; Java~21 LTS vs.\ Java~24 (JEP~491). & JFR \texttt{jdk.VirtualThreadPinned} counts ($\ge 20\text{ ms}$); steady-state throughput relative to the single-server Amdahl bound ($\mu = 1/D$); and between-trial latency dispersion ($\sigma$) across process repetitions. \\
+    RQ1 & Carrier pinning vs.\ critical-section serialization & Factorial matrix: Tomcat platform vs.\ virtual threads; \texttt{synchronized} vs.\ \texttt{ReentrantLock} vs.\ no-lock; Java~21 LTS vs.\ Java~24 (JEP~491). & JFR \texttt{jdk.VirtualThreadPinned} counts ($\ge 20\text{ ms}$); hold-window throughput relative to the single-server serialization bound ($\mu = 1/D$); and descriptive sample SD ($s$) across $N=3$ trial medians. \\
     \addlinespace
-    RQ2 & Architectural risks: JNI, pools, context, diagnostics & POSIX JNI C downcalls; HikariCP connection holding (Stratum~8 two-treatment design: pool size 1 vs.\ 10); \texttt{ThreadLocal} lifecycle; JFR threshold limits. & Host process CPU utilization during native waits alongside JFR pinning counts; HikariCP active/pending connection queues under pool scaling; analytical \texttt{ThreadLocal} memory scaling; and JFR/MBean observability limits. \\
+    RQ2 & Architectural risks: JNI, pools, context, diagnostics & POSIX JNI C downcalls; HikariCP held-connection pool scaling (Stratum~8: pool size 1 vs.\ 10, alongside non-matched historical unheld runs); \texttt{ThreadLocal} lifecycle; JFR threshold limits. & JVM process CPU during native waits alongside JFR pinning counts ($\ge 20\text{ ms}$); HikariCP active/pending connection queues under pool scaling; analytical \texttt{ThreadLocal} memory scaling; and JFR/MBean observability limits. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -86,13 +86,13 @@ To ensure answerability and structured empirical evaluation, Table~\ref{tab:rese
 To maintain experimental control and internal validity, the scope and boundaries of this study are defined as follows:
 
 \begin{itemize}
-  \item \textbf{Software Stack:} The primary research artifact is an instrumented enterprise benchmark application implemented on \textbf{Spring Boot 3.5.12}, executed on embedded \textbf{Apache Tomcat 10.1.52}, and compiled with \textbf{Java 21 LTS} (Azul Zulu 21.0.8, OpenJDK HotSpot 64-bit Server VM). Comparative boundary replications utilize OpenJDK 24.0.2 (build 24.0.2+12).
+  \item \textbf{Software Stack:} The primary research artifact is an instrumented benchmark application implemented on \textbf{Spring Boot 3.5.12}, executed on embedded \textbf{Apache Tomcat 10.1.52}, and compiled with \textbf{Java 21 LTS} (Azul Zulu 21.0.8 in Strata~1--7; Azul Zulu 21.0.12.1 in Stratum~8, OpenJDK HotSpot 64-bit Server VM). Comparative boundary replications utilize OpenJDK 24.0.2 (build 24.0.2+12).
   \item \textbf{Persistence Layer:} Database access is modeled using Spring \texttt{JdbcTemplate} backed by \textbf{HikariCP 6.3.3}, evaluated across in-memory H2 databases and containerized Docker PostgreSQL 15-alpine instances.
   \item \textbf{Hardware and Operating System Environment:} All primary benchmark trials were executed on a dedicated, bare-metal Apple Silicon host:
     \begin{itemize}
       \item \textbf{Processor:} Apple M1 (8 logical cores: 4 performance cores, 4 efficiency cores).
       \item \textbf{Memory:} 8~GB unified memory.
-      \item \textbf{Operating System:} Darwin 25.2.0 (macOS 15.2, arm64).
+      \item \textbf{Operating System:} Darwin 25.2.0 (macOS, arm64) for Strata~1--7; Darwin 27.0.0 for Stratum~8.
     \end{itemize}
   \item \textbf{Scheduler Isolation Parameterization:} To isolate carrier starvation mechanics with mathematical clarity and prevent multi-core scheduling jitter from masking single-carrier contention, primary experimental trials applied JVM scheduler flags:
     \begin{verbatim}
@@ -100,52 +100,52 @@ To maintain experimental control and internal validity, the scope and boundaries
     -Djdk.virtualThreadScheduler.maxPoolSize=1
     \end{verbatim}
     This constitutes an in-process JVM scheduler constraint rather than an OS cgroup quota, guaranteeing that the carrier pool consists of exactly one OS platform thread.
-  \item \textbf{Closed-Loop Workload Model:} Load generation was conducted using Grafana k6~\cite{GrafanaK6} in a closed-loop configuration (fixed concurrency with constant think time $Z = 100\text{ ms}$), enforcing stationary queueing equilibrium and preventing client-side packet drops.
+  \item \textbf{Closed-Loop Workload Model:} Load generation was conducted using Grafana k6~\cite{GrafanaK6} (v1.7.1 in Strata~1--7; v2.3.0 in Stratum~8) in a closed-loop configuration (fixed concurrency with constant think time $Z = 100\text{ ms}$), supporting Little's operational comparison without client-side packet drops.
 \end{itemize}
 
 \subsection{Explicit Methodological Exclusions}
 The following domains are explicitly excluded from the empirical scope:
 \begin{enumerate}
-  \item \textbf{Reactive Frameworks as Empirical Treatments:} Monadic reactive stacks (Spring WebFlux, Project Reactor) are compared theoretically, but are not benchmarked as empirical treatments.
-  \item \textbf{Distributed Multi-Node Topologies:} Clustered network meshes and cross-datacenter latencies are excluded to eliminate non-deterministic network noise from JVM scheduler measurements.
+  \item \textbf{Reactive Frameworks as Empirical Treatments:} Monadic reactive stacks (Spring WebFlux, Project Reactor) are compared conceptually via literature, not benchmarked as empirical treatments.
+  \item \textbf{Distributed Multi-Node Topologies:} Clustered network meshes and cross-datacenter latencies are excluded to avoid non-deterministic network noise in JVM scheduler measurements.
   \item \textbf{Inferential Hypothesis Testing on Small Samples:} Primary benchmark conditions were executed across $N=3$ independent process-level repetitions. These repetitions are reported strictly as descriptive engineering bounds; inferential testing ($p$-values, ANOVA) is excluded.
-  \item \textbf{Flawed Exploratory Runs:} Preliminary exploratory runs lacking proper JFR configuration or connection-holding controls are formally partitioned into Stratum~7 and excluded from quantitative findings.
+  \item \textbf{Flawed Exploratory Runs:} Preliminary exploratory runs lacking active JFR configuration or connection-holding controls are partitioned into Stratum~7 and excluded from causal claims (retained only as contextual reference where labeled).
 \end{enumerate}
 
 \section{Contributions and Responsibility Boundaries}
 \label{sec:contributions}
 
-This dissertation delivers four central scientific and architectural contributions, supported by the ratified empirical evidence corpus:
+This dissertation delivers four case-study contributions grounded in the repository corpus and bounded to the evaluated runtime and workload:
 
 \ContributionLedger
 
-The comparison behind C1 uses the same serialized operation for both locks. C3 includes the observed sensitivity of latency summaries to the inclusion of the ramp-up and ramp-down phases. Chapter~\ref{ch:results} reports both comparisons, and Chapter~\ref{ch:discussion} presents the migration rules, refactoring patterns, and triage matrix for C4.
+The comparison behind C1 uses the same serialized operation for both locks. C3 includes the observed sensitivity of latency summaries to the inclusion of the ramp-up and ramp-down phases. Chapter~\ref{ch:results} reports both comparisons, and Chapter~\ref{ch:discussion} presents the conditional migration rules, refactoring patterns, and triage matrix for C4.
 
-\subsection{The Three Foundational Architectural Principles}
-Synthesizing these findings yields three foundational architectural principles governing virtual thread concurrency:
+\subsection{Synthesis of Three Concurrency Principles}
+Synthesizing these queueing and runtime mechanisms yields three architectural principles for virtual-thread migration:
 
 \bigskip
 
 \noindent\fbox{%
 \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
-\textbf{Principle 1: The Amdahl-Little Invariant (Capacity Conservation).}\\
-\emph{Virtual threads expand in-flight concurrency ($N$), but cannot increase the service capacity ($\mu = 1/D$) of serialized application critical sections or downstream resources. When an architectural bottleneck dominates request duration, expanding concurrency merely inflates queueing latency ($R = N/X - Z$) in accordance with Little's Law, yielding zero throughput benefit.}%
+\textbf{Principle 1: Critical-Section and Resource Capacity Conservation.}\\
+\emph{Virtual threads expand in-flight concurrency ($N$), but cannot raise the single-server service rate ($\mu = 1/D$) of serialized critical sections or expand bounded downstream pools. Under closed-loop saturation, holding $X$ near $\mu$ linearly increases mean cycle time ($E[R] = N/X - Z$ via Little's Law), shifting queueing delay rather than increasing throughput.}%
 }}
 
 \bigskip
 
 \noindent\fbox{%
 \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
-\textbf{Principle 2: The Boundary Invariant (Diagnostic and OS Transparency).}\\
-\emph{Cooperative carrier unmounting operates strictly within managed JVM boundaries. When a virtual thread crosses into unmanaged native execution (JNI / POSIX syscalls), it captures the physical OS carrier thread. Because native blocking bypasses HotSpot continuation yield points, carrier starvation occurs silently---evading standard JFR pinning diagnostics and maintaining negligible CPU utilization.}%
+\textbf{Principle 2: Managed Boundary and Observability Qualification.}\\
+\emph{Cooperative continuation unmounting operates inside managed JVM yield points. When a virtual thread executes blocking C calls across JNI (\texttt{\_thread\_in\_native}), HotSpot continuation freeze paths are bypassed, leaving the OS carrier thread occupied without triggering JFR \texttt{jdk.VirtualThreadPinned} events.}%
 }}
 
 \bigskip
 
 \noindent\fbox{%
 \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
-\textbf{Principle 3: The State and Resource Invariant (Thread Ephemerality).}\\
-\emph{Virtual threads transform threads from heavyweight, pooled resources into ephemeral execution units. Consequently, architectural patterns designed around thread pooling---such as using thread pools to throttle downstream database access or caching expensive state in \texttt{ThreadLocal} variables---become severe anti-patterns. Concurrency bounding must be explicitly migrated to resource-specific semaphores and connection pools, while request context must enforce deterministic teardown.}%
+\textbf{Principle 3: Ephemeral Task Scheduling vs.\ Explicit Resource Bounding.}\\
+\emph{Virtual threads remove web-container thread-pool caps, shifting implicit admission control downstream. Concurrency bounding against finite database pools must use explicit resource limits or bulkheads, and \texttt{ThreadLocal} context requires deterministic cleanup or scoped alternatives to avoid $O(N)$ heap retention.}%
 }}
 
 \bigskip

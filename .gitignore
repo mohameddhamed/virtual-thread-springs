@@ -67,6 +67,12 @@ telecom-codes-exam-annotated-solution/
 topic-selection-assessment.json
 topic-selection-report.md
 topic-selection-summary.json
+Thesis-Reaudit-for-Gemini.md
+
+# Local generated reviewer/raw/submission archives
+virtual-threads-raw-evidence.tar.gz
+HAMED_MOHAMED_DG1EWF.zip
+dist/
 
 .agents/
 .claude/

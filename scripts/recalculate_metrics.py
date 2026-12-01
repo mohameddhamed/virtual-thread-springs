@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""Recalculate benchmark metrics across full run vs steady-state hold window.
+"""Recalculate benchmark metrics across whole-run vs constant-VU hold window.
 
 This script parses raw k6 JSON lines from benchmark result files in results/
 and recalculates throughput and latency percentiles across:
-1. Full run window (t in [0, 55.0s])
-2. Steady-state hold window (t in [15.0s, 45.0s], exactly 30.0s)
+1. Whole-run observed span (t in [0, t_max - t0], where t0 is the earliest
+   inferred request initiation timestamp t_completion - http_req_duration;
+   includes grace completions beyond nominal 55.0s)
+2. Constant-VU hold window (completion timestamps t_completion - t0 in
+   [15.0s, 45.0s], fixed 30.0s denominator; completion-time filtering does
+   not exclude requests initiated during the ramp that complete inside the hold)
+
+Percentiles use the nearest-rank rule on successful HTTP request durations
+(expected_response != "false"). Throughput counts completed http_reqs
+while tracking failure counts and rates separately.
 
 It verifies the audit reconciliation run (run-10vus-20261008-142445.json),
 computes trial-level dispersion across repeated conditions, and generates:
@@ -43,11 +51,18 @@ def percentile(values: list[float], p: float) -> float | None:
 
 
 def parse_k6_file(path: Path) -> dict:
-    """Parse raw k6 JSONL file and compute full-run and steady-state metrics.
+    """Parse raw k6 JSONL file and compute whole-run and hold-window metrics.
 
-    Windows:
-      Full run: t in [0.0s, 55.0s] (duration = 55.0s)
-      Steady-state: t in [15.0s, 45.0s] (duration = 30.0s)
+    Timing & boundary contract:
+      - Origin proxy t0: min(t_completion - http_req_duration) across duration
+        points (earliest inferred request initiation, not authoritative k6
+        scenario start; falls back to min point timestamp if absent).
+      - Whole-run window: all completed requests divided by observed span
+        (t_max - t0, including any grace completions beyond nominal 55.0s).
+      - Hold window: requests completing with (t - t0) in [15.0s, 45.0s],
+        evaluated against the fixed 30.0s hold denominator.
+      - Latency percentiles: nearest-rank on http_req_duration points where
+        expected_response != "false".
     """
     if not path.exists():
         raise FileNotFoundError(f"k6 result file not found: {path}")
@@ -59,19 +74,18 @@ def parse_k6_file(path: Path) -> dict:
 
     with path.open("r", encoding="utf-8", errors="replace") as f:
         for line in f:
-            # Fast filter: only inspect lines containing Point metrics for duration or reqs
-            if '"Point"' not in line:
+            line_s = line.strip()
+            if not line_s or '"Point"' not in line_s:
                 continue
-            if 'http_req_duration' in line:
-                metric = "http_req_duration"
-            elif 'http_reqs' in line:
-                metric = "http_reqs"
-            else:
+            try:
+                item = json.loads(line_s)
+            except json.JSONDecodeError:
                 continue
 
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
+            if item.get("type") != "Point":
+                continue
+            metric = item.get("metric")
+            if metric not in {"http_req_duration", "http_reqs"}:
                 continue
 
             data = item.get("data", {})
@@ -99,7 +113,7 @@ def parse_k6_file(path: Path) -> dict:
     if not points:
         return {
             "full_reqs": 0,
-            "full_duration_s": 55.0,
+            "full_duration_s": 0.0,
             "full_throughput": 0.0,
             "steady_reqs": 0,
             "steady_duration_s": 30.0,
@@ -161,16 +175,20 @@ def parse_k6_file(path: Path) -> dict:
                 if not is_expected:
                     steady_failures += 1
 
-    full_duration_s = actual_span_s if actual_span_s > 0 else 55.0
+    full_duration_s = actual_span_s if actual_span_s > 0 else 0.0
     steady_duration_s = 30.0
 
-    full_tp = full_reqs / full_duration_s
+    full_tp = (full_reqs / full_duration_s) if full_duration_s > 0 else 0.0
     steady_tp = steady_reqs / steady_duration_s
     tp_delta_pct = (abs(full_tp - steady_tp) / full_tp * 100.0) if full_tp > 0 else 0.0
 
     f_p50 = percentile(full_durations, 0.50)
     s_p50 = percentile(steady_durations, 0.50)
-    p50_delta_pct = (abs(f_p50 - s_p50) / f_p50 * 100.0) if f_p50 and f_p50 > 0 else 0.0
+    p50_delta_pct = (
+        abs(f_p50 - s_p50) / f_p50 * 100.0
+        if (f_p50 is not None and f_p50 > 0 and s_p50 is not None)
+        else 0.0
+    )
 
     f_p95 = percentile(full_durations, 0.95)
     s_p95 = percentile(steady_durations, 0.95)
@@ -386,16 +404,16 @@ def write_markdown_audit(
     lines.append("")
     lines.append("## 1. Executive Summary")
     lines.append("")
-    lines.append("During the experimental audit (documented in `docs/experiment-audit.md` and `docs/experiment-audit-triage-reconciliation.md`), a methodological discrepancy was identified: while benchmark manifests defined a test protocol comprising an 8-second JVM startup, a 15-second k6 ramp-up stage, a 30-second hold stage, and a 10-second ramp-down stage, the dashboard evidence generator `scripts/normalize_evidence.py` aggregated all k6 metric points across the entire 55-second test execution ($t \in [0, 55\\text{s}]$) without filtering for the steady-state hold window ($t \in [15\\text{s}, 45\\text{s}]$).")
+    lines.append("During the experimental audit (documented in `docs/experiment-audit.md` and `docs/experiment-audit-triage-reconciliation.md`), a methodological discrepancy was identified: while benchmark manifests defined a test protocol comprising an 8-second JVM startup, a 15-second k6 ramp-up stage, a 30-second constant-VU hold stage, and a 10-second ramp-down stage, `scripts/normalize_evidence.py` aggregated all k6 metric points across the entire observed execution span without isolating the 30-second constant-VU hold window ($t \\in [15\\text{s}, 45\\text{s}]$).")
     lines.append("")
-    lines.append("This recalculation audit provides the definitive empirical resolution across all 76 trial records and resolves the specific calculation anomaly noted in `docs/experiment-audit-triage-reconciliation.md` Section 3.1. Key findings include:")
+    lines.append("This recalculation audit provides the empirical resolution across all 76 canonical trial records and the reconciliation audit pilot. Key findings include:")
     lines.append("")
-    lines.append(f"1. **Resolution of Throughput vs. Latency Variance Bug:** In Section 3.1 of the triage reconciliation, the author reported a comparison for `results/run-10vus-20261008-142445.json` ($109 / 55\\text{{s}} = 1.98\\text{{ req/s}}$ vs $59 / 30\\text{{s}} = 1.97\\text{{ req/s}}$) and claimed a variance of \"< 0.2%\". The exact unrounded relative difference in throughput is **{rec_tp_delta_pct_full:.4f}%** (or **{rec_tp_delta_abs:.6f} req/s**), whereas the relative difference in p50 latency is **{rec_p50_delta_pct:.4f}%** (+9.10 ms). The author inadvertently conflated the p50 latency delta (+0.18%) with the throughput delta.")
-    lines.append(f"2. **Workload-Dependent Window Sensitivity:** The impact of whole-window aggregation is bifurcated by workload regime:")
-    lines.append("   - **Saturated Bottleneck Regimes (Critical Section Monopolization):** For saturated workloads (`native-blocking`, `payments-synchronized`, `payments-reentrant-lock`), throughput is strictly limited by the 500 ms mutual exclusion bottleneck ($1 / 0.500\\text{s} = 2.0\\text{ req/s}$). Under 10 concurrent VUs, queueing begins in the first seconds of ramp-up; consequently, full-run throughput is **1.96 - 2.00 req/s** vs. steady-state throughput of **1.96 - 1.97 req/s**, representing a minimal throughput variance of **< 0.8%**.")
-    lines.append("   - **Unsaturated / Ramping Workloads:** In workloads where concurrency ramps up linearly without early queue saturation (`products`, `orders`, `cpu-control`, `pure-java-sleep`), throughput during ramp-up ($t \\in [0, 15\\text{s}]$) is lower due to lower instantaneous VU counts. Whole-window throughput is consequently **15% to 28% lower** than steady-state throughput.")
-    lines.append("3. **Latency Inflection in Synchronized Platform Runs:** In `platform-synchronized` (e.g. `java21-primary-matrix`), full-run median latency was recorded as **3917.56 ms**, whereas steady-state median latency is **4929.49 ms** (+25.8% increase). During ramp-up, as VUs scaled from 1 to 10, 30 requests completed with latencies between 510 ms and 3400 ms. Aggregating over the whole run caused the median (55th request) to fall on the ramp slope (~3917 ms) rather than in the saturated queue equilibrium (~4930 ms).")
-    lines.append("4. **Thesis Evidentiary Validity:** Crucially, while numerical throughput and latency values require explicit window qualification in Section 3.8 and Chapter 4 of the thesis, **the qualitative conclusions of the thesis remain 100% valid and unaltered**: Virtual Threads under `synchronized` blocks in Java 21 suffer catastrophic carrier monopolization, whereas ReentrantLock enables carrier unmounting; and JNI native blocking calls monopolize the carrier thread without emitting JFR pinning events.")
+    lines.append(f"1. **Resolution of Throughput vs. Latency Variance Bug:** For `results/run-10vus-20261008-142445.json`, under the nominal 55.0 s sensitivity denominator ($109 / 55\\text{{s}} = 1.9818\\text{{ req/s}}$ vs $59 / 30\\text{{s}} = 1.9667\\text{{ req/s}}$) the relative throughput difference is **{rec_tp_delta_pct_full:.4f}%** (or **{rec_tp_delta_abs:.6f} req/s**), and under observed elapsed span ({recon_rec['actual_span_s']:.3f} s) the delta is **{recon_rec['throughput_delta_pct']:.4f}%**, whereas the relative difference in nearest-rank `http_req_duration` p50 latency is **{rec_p50_delta_pct:.4f}%** (+9.00 ms).")
+    lines.append("2. **Workload-Dependent Window Sensitivity:** The impact of whole-run aggregation depends on regime saturation:")
+    lines.append("   - **Saturated Bottleneck Regimes (Critical Section Monopolization):** For saturated workloads (`native-blocking`, `payments-synchronized`, `payments-reentrant-lock`), throughput is bounded by the 500 ms mutual exclusion bottleneck ($\\mu = 1 / 0.500\\text{s} = 2.0\\text{ req/s}$). Under 10 concurrent VUs, queueing begins early in ramp-up; consequently, whole-run observed-span throughput is **1.95 - 1.99 req/s** vs. constant-VU hold throughput of **1.93 - 1.97 req/s** (observed-span delta **< 1.4%**).")
+    lines.append("   - **Unsaturated / Ramping Workloads:** In workloads where concurrency ramps without early queue saturation (`products`, `orders`, `cpu-control`, `pure-java-sleep`), throughput during ramp-up ($t \\in [0, 15\\text{s}]$) is lower due to lower instantaneous VU counts; whole-run throughput is consequently **15% to 28% lower** than constant-VU hold throughput.")
+    lines.append("3. **Latency Inflection in Synchronized Platform Runs:** In `platform-synchronized` (`java21-primary-matrix`), whole-run mean median latency was recorded as **3917.56 ms**, whereas constant-VU hold median latency is **4931.24 ms** (+25.87% relative to whole-run; -20.56% whole-run shortfall relative to hold). During ramp-up, requests completing early pull the unweighted whole-run median toward lower transient latencies.")
+    lines.append("4. **Bounded Empirical Interpretation:** Within the single-host (Apple M1), closed-loop, and $N=3$ descriptive boundaries, core mechanisms remain supported under active JFR (`profile.jfc`): `synchronized` recorded 108 qualifying pinning events ($\\ge 20\\text{ ms}$) per trial in Java 21.0.8 vs. 0 qualifying events under `ReentrantLock` (`1.967` vs. `1.956 req/s` hold throughput), and POSIX `nanosleep()` occupied carriers at ~1% process CPU with 0 qualifying JFR pinning events.")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -404,28 +422,28 @@ def write_markdown_audit(
     lines.append("### 2.1 Benchmark Test Stage Protocol")
     lines.append("Each benchmark execution was driven by a closed-loop k6 scenario configured with three temporal stages:")
     lines.append("$$t \\in [0\\text{s}, 15\\text{s}): \\quad \\text{Ramp-up stage (0 to Target VUs)}$$")
-    lines.append("$$t \\in [15\\text{s}, 45\\text{s}]: \\quad \\text{Steady-state hold stage (Constant Target VUs)}$$")
+    lines.append("$$t \\in [15\\text{s}, 45\\text{s}]: \\quad \\text{Constant-VU hold stage (Constant Target VUs, 30.0 s)}$$")
     lines.append("$$t \\in (45\\text{s}, 55\\text{s}]: \\quad \\text{Ramp-down stage (Target VUs to 0)}$$")
     lines.append("")
-    lines.append("The total nominal duration of the execution is $T_{\\text{full}} = 55.0\\text{ s}$. The nominal duration of the steady-state hold window is $T_{\\text{steady}} = 30.0\\text{ s}$.")
+    lines.append("The nominal schedule duration is $T_{\\text{nom}} = 55.0\\text{ s}$, with observed whole-run elapsed span $T_{\\text{obs}} = t_{\\max} - t_0$ including post-55.0 s grace completions. The constant-VU hold denominator is $T_{\\text{hold}} = 30.0\\text{ s}$.")
     lines.append("")
     lines.append("### 2.2 Point Filtering and Temporal Windows")
-    lines.append("Let $\\mathcal{P} = \\{p_1, p_2, \\dots, p_K\\}$ be the sequence of metric points emitted to the k6 JSON Lines stream. Each point $p_k$ possesses an ISO 8601 UTC timestamp $\\tau_k$.")
-    lines.append("The run start timestamp $t_0$ is defined as the earliest timestamp among all emitted points in the file:")
-    lines.append("$$t_0 = \\min_{k} \\tau_k$$")
-    lines.append("The elapsed time of point $p_k$ is:")
+    lines.append("Let $\\mathcal{P} = \\{p_1, p_2, \\dots, p_K\\}$ be the sequence of metric points emitted to the k6 JSON Lines stream. Each point $p_k$ possesses an ISO 8601 completion timestamp $\\tau_k$, and each `http_req_duration` point records duration $d_k$ (in ms).")
+    lines.append("Because k6 JSONL exports do not emit a separate scenario-start marker, the temporal origin $t_0$ is estimated by the earliest inferred request initiation timestamp:")
+    lines.append("$$t_0 = \\min_{k} \\left(\\tau_k - d_k\\right)$$")
+    lines.append("The elapsed completion time of point $p_k$ is:")
     lines.append("$$t_{\\text{elapsed}}(p_k) = \\tau_k - t_0 \\quad (\\text{in seconds})$$")
     lines.append("")
     lines.append("Two evaluation sets are extracted:")
-    lines.append("1. **Full-Run Set ($\\mathcal{S}_{\\text{full}}$):** All points emitted during the benchmark run ($t_{\\text{elapsed}} \\in [0.0\\text{s}, 55.0\\text{s}]$).")
-    lines.append("2. **Steady-State Set ($\\mathcal{S}_{\\text{steady}}$):** Points strictly satisfying $15.0\\text{s} \\le t_{\\text{elapsed}} \\le 45.0\\text{s}$.")
+    lines.append("1. **Whole-Run Observed Span ($\\mathcal{S}_{\\text{full}}$):** All completed points over observed span $T_{\\text{obs}} = t_{\\max} - t_0$ (which includes any grace completions after nominal $55.0\\text{ s}$).")
+    lines.append("2. **Constant-VU Hold Window ($\\mathcal{S}_{\\text{hold}}$):** Points whose completion timestamps satisfy $15.0\\text{s} \\le t_{\\text{elapsed}} \\le 45.0\\text{s}$ (note: completion-time filtering does not exclude requests initiated during the ramp that complete inside $[15\\text{s}, 45\\text{s}]$, and fixed-stage isolation does not guarantee JVM JIT steady state).")
     lines.append("")
     lines.append("### 2.3 Throughput Formulation")
-    lines.append("Let $N_{\\text{full}} = \\sum_{p \\in \\mathcal{S}_{\\text{full}}} \\mathbf{1}_{\\{\\text{metric}(p) = \\text{\"http\\_reqs\"}\\}}$ and $N_{\\text{steady}} = \\sum_{p \\in \\mathcal{S}_{\\text{steady}}} \\mathbf{1}_{\\{\\text{metric}(p) = \\text{\"http\\_reqs\"}\\}}$ denote completed requests.")
-    lines.append("$$X_{\\text{full}} = \\frac{N_{\\text{full}}}{55.0\\text{ s}} \\quad (\\text{requests per second})$$")
-    lines.append("$$X_{\\text{steady}} = \\frac{N_{\\text{steady}}}{30.0\\text{ s}} \\quad (\\text{requests per second})$$")
+    lines.append("Let $N_{\\text{full}} = \\sum_{p \\in \\mathcal{S}_{\\text{full}}} \\mathbf{1}_{\\{\\text{metric}(p) = \\text{\"http\\_reqs\"}\\}}$ and $N_{\\text{hold}} = \\sum_{p \\in \\mathcal{S}_{\\text{hold}}} \\mathbf{1}_{\\{\\text{metric}(p) = \\text{\"http\\_reqs\"}\\}}$ denote completed HTTP requests (with failed responses `expected_response == \"false\"` tracked separately).")
+    lines.append("$$X_{\\text{full,obs}} = \\frac{N_{\\text{full}}}{T_{\\text{obs}}} \\quad \\left(\\text{sensitivity baseline: } X_{\\text{full,55s}} = \\frac{N_{\\text{full}}}{55.0\\text{ s}}\\right)$$")
+    lines.append("$$X_{\\text{hold}} = \\frac{N_{\\text{hold}}}{30.0\\text{ s}} \\quad (\\text{requests per second})$$")
     lines.append("The relative throughput difference is defined as:")
-    lines.append("$$\\Delta X_{\\%} = \\frac{|X_{\\text{full}} - X_{\\text{steady}}|}{X_{\\text{full}}} \\times 100.0$$")
+    lines.append("$$\\Delta X_{\\%} = \\frac{|X_{\\text{full}} - X_{\\text{hold}}|}{X_{\\text{full}}} \\times 100.0$$")
     lines.append("")
     lines.append("### 2.4 Latency Percentile Formulation")
     lines.append("Durations are filtered to include only successful requests where `expected_response != \"false\"`. Let $D = \\{d_1, d_2, \\dots, d_M\\}$ be sorted in non-decreasing order ($d_1 \\le d_2 \\le \\dots \\le d_M$).")
@@ -441,49 +459,40 @@ def write_markdown_audit(
     lines.append("")
     lines.append("In `docs/experiment-audit-triage-reconciliation.md` Section 3.1, the author evaluated raw k6 file `results/run-10vus-20261008-142445.json` and presented the following table:")
     lines.append("")
-    lines.append("| Metric Dimension | Full Run ($t \\in [0\\text{s}, 55\\text{s}]$) | Steady-State Window ($t \\in [15\\text{s}, 45\\text{s}]$) | Absolute Difference | Author-Reported Relative Impact |")
+    lines.append("| Metric Dimension | Whole Run (Nom. 55s / Obs. Span) | Constant-VU Hold Window ($t \\\\in [15\\\\text{s}, 45\\\\text{s}]$) | Absolute Difference | Notes |")
     lines.append("| :--- | :---: | :---: | :---: | :---: |")
-    lines.append(f"| **Completed Requests** | {rec_full_reqs} | {rec_steady_reqs} | -50 requests | Full run includes ramp-up/down |")
+    lines.append(f"| **Completed Requests** | {rec_full_reqs} | {rec_steady_reqs} | -50 requests | Whole run includes ramp-up/down |")
     f_tp_str = f"{rec_full_tp:.2f}"
     s_tp_str = f"{rec_steady_tp:.2f}"
-    rec_tp_delta_pct_str = f"{rec_tp_delta_pct_full:.6f}"
-    rec_p50_delta_pct_str = f"{rec_p50_delta_pct:.6f}"
+    rec_tp_delta_pct_str = f"{rec_tp_delta_pct_full:.4f}"
+    rec_p50_delta_pct_str = f"{rec_p50_delta_pct:.4f}"
 
-    lines.append(f"| **Calculated Throughput** | ${rec_full_reqs} / 55\\text{{s}} = \\mathbf{{{f_tp_str}\\text{{ req/s}}}}$ | ${rec_steady_reqs} / 30\\text{{s}} = \\mathbf{{{s_tp_str}\\text{{ req/s}}}}$ | -0.01 req/s | $< 0.5\\%$ variance |")
-    lines.append(f"| **Median Latency (p50)** | **{rec_p50_full:.2f} ms** | **{rec_p50_steady:.2f} ms** | +{rec_p50_delta_abs:.2f} ms | $+0.18\\%$ variance |")
-    lines.append(f"| **Tail Latency (p95)** | **{recon_rec['full_p95']:.2f} ms** | **{recon_rec['steady_p95']:.2f} ms** | +{abs(recon_rec['steady_p95'] - recon_rec['full_p95']):.2f} ms | $< 0.01\\%$ variance |")
-    lines.append(f"| **Tail Latency (p99)** | **{recon_rec['full_p99']:.2f} ms** | **{recon_rec['steady_p99']:.2f} ms** | +{abs(recon_rec['steady_p99'] - recon_rec['full_p99']):.2f} ms | $< 0.05\\%$ variance |")
-    lines.append("")
-    lines.append("In the paragraph following that table, the author wrote:")
-    lines.append("> *\"The inclusion of ramp-up and ramp-down in `normalize_evidence.py` introduced less than 0.2% error into the reported throughput and percentiles.\"*")
+    lines.append(f"| **Nominal-55s / Hold TP** | ${rec_full_reqs} / 55\\\\text{{s}} = \\\\mathbf{{{f_tp_str}\\\\text{{ req/s}}}}$ | ${rec_steady_reqs} / 30\\\\text{{s}} = \\\\mathbf{{{s_tp_str}\\\\text{{ req/s}}}}$ | -0.015 req/s | 0.7645\\% nominal (0.2478\\% obs.) |")
+    lines.append(f"| **Median Latency (p50)** | **{rec_p50_full:.2f} ms** | **{rec_p50_steady:.2f} ms** | +{rec_p50_delta_abs:.2f} ms | +{rec_p50_delta_pct:.4f}\\% delta |")
+    lines.append(f"| **Tail Latency (p95)** | **{recon_rec['full_p95']:.2f} ms** | **{recon_rec['steady_p95']:.2f} ms** | +{abs(recon_rec['steady_p95'] - recon_rec['full_p95']):.2f} ms | Exact nearest-rank |")
+    lines.append(f"| **Tail Latency (p99)** | **{recon_rec['full_p99']:.2f} ms** | **{recon_rec['steady_p99']:.2f} ms** | +{abs(recon_rec['steady_p99'] - recon_rec['full_p99']):.2f} ms | Exact nearest-rank |")
     lines.append("")
     lines.append("### 3.1 Mathematical Audit of the Discrepancy")
-    lines.append("A rigorous re-execution confirms the exact numbers and clarifies the source of the author's statement:")
+    lines.append("Re-execution confirms the exact numbers across both denominators:")
     lines.append("")
     lines.append("1. **Throughput Relative Difference:**")
-    lines.append(f"   $$X_{{\\text{{full}}}} = \\frac{{109}}{{55}} = {rec_full_tp:.6f}\\text{{ req/s}}$$")
-    lines.append(f"   $$X_{{\\text{{steady}}}} = \\frac{{59}}{{30}} = {rec_steady_tp:.6f}\\text{{ req/s}}$$")
-    lines.append(f"   $$\\text{{Absolute Difference}} = |{rec_full_tp:.6f} - {rec_steady_tp:.6f}| = {rec_tp_delta_abs:.6f}\\text{{ req/s}}$$")
-    lines.append("   $$\\text{Exact Fraction} = \\frac{\\frac{109}{55} - \\frac{59}{30}}{\\frac{109}{55}} = \\frac{109 \\times 30 - 59 \\times 55}{109 \\times 30} = \\frac{3270 - 3245}{3270} = \\frac{25}{3270} = \\frac{5}{654}$$")
-    lines.append(f"   $$\\Delta X_{{\\%}} = \\frac{{5}}{{654}} \\times 100\\% = \\mathbf{{{rec_tp_delta_pct_str}\\%}} \\approx \\mathbf{{0.765\\%}}$$")
+    lines.append(f"   $$X_{{\\\\text{{obs}}}} = \\\\frac{{109}}{{{recon_rec['actual_span_s']:.3f}}} = {recon_rec['full_throughput']:.4f}\\\\text{{ req/s}} \\\\quad (\\\\Delta_{{\\\\text{{obs}}}} = {recon_rec['throughput_delta_pct']:.4f}\\%)$$")
+    lines.append(f"   $$X_{{\\\\text{{nom,55s}}}} = \\\\frac{{109}}{{55}} = {rec_full_tp:.6f}\\\\text{{ req/s}}, \\\\quad X_{{\\\\text{{hold}}}} = \\\\frac{{59}}{{30}} = {rec_steady_tp:.6f}\\\\text{{ req/s}} \\\\quad (\\\\Delta_{{\\\\text{{nom}}}} = {rec_tp_delta_pct_str}\\%)$$")
+    lines.append(f"   $$\\\\text{{Absolute Difference (nom.)}} = |{rec_full_tp:.6f} - {rec_steady_tp:.6f}| = {rec_tp_delta_abs:.6f}\\\\text{{ req/s}}$$")
     lines.append("")
     lines.append("2. **Median Latency Relative Difference:**")
-    lines.append(f"   $$\\text{{p50}}_{{\\text{{full}}}} = {rec_p50_full:.2f}\\text{{ ms}}, \\quad \\text{{p50}}_{{\\text{{steady}}}} = {rec_p50_steady:.2f}\\text{{ ms}}$$")
-    lines.append(f"   $$\\Delta p_{{50\\%}} = \\frac{{{rec_p50_delta_abs:.2f}}}{{{rec_p50_full:.2f}}} \\times 100\\% = \\mathbf{{{rec_p50_delta_pct_str}\\%}} \\approx \\mathbf{{0.184\\%}}$$")
+    lines.append(f"   $$\\\\text{{p50}}_{{\\\\text{{full}}}} = {rec_p50_full:.3f}\\\\text{{ ms}}, \\\\quad \\\\text{{p50}}_{{\\\\text{{hold}}}} = {rec_p50_steady:.3f}\\\\text{{ ms}}$$")
+    lines.append(f"   $$\\\\Delta p_{{50\\%}} = \\\\frac{{{rec_p50_delta_abs:.3f}}}{{{rec_p50_full:.3f}}} \\\\times 100\\% = \\\\mathbf{{{rec_p50_delta_pct_str}\\%}}$$")
     lines.append("")
-    lines.append("3. **Root Cause Analysis:**")
-    lines.append("   - The author observed $+0.18\\%$ for the median latency (p50) delta in the table.")
-    lines.append("   - In the text, the author generalized this specific latency delta to write \"less than 0.2% error into the reported throughput and percentiles\".")
-    lines.append("   - In reality, the throughput delta is **0.765%** (or **0.505%** if calculated from rounded values $|1.98 - 1.97| / 1.98$), while the latency p50 delta is **0.184%**.")
-    lines.append("   - Both deltas remain well below 1.0%, affirming that the saturated bottleneck queue is remarkably stable, but the formal correction from \"< 0.2%\" to \"0.765% throughput / 0.184% p50 latency\" is established.")
+    lines.append("3. **Summary Note:** Both throughput deltas remain under 0.8% (`0.2478%` observed elapsed span, `0.7645%` nominal 55.0 s sensitivity), whereas nearest-rank `http_req_duration` p50 delta is `0.1820%` (+9.00 ms).")
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append("## 4. Full-Run vs. Steady-State Master Comparison Across Conditions")
+    lines.append("## 4. Whole-Run vs. Constant-VU Hold Master Comparison Across Conditions")
     lines.append("")
-    lines.append("The table below aggregates all 76 trial records grouped by experimental condition, contrasting full-run metrics against steady-state hold window metrics:")
+    lines.append("The table below aggregates all 76 canonical trial records grouped by condition, contrasting whole-run observed-span metrics against constant-VU hold-window metrics (note: not proof of JVM warm-up steady state):")
     lines.append("")
-    lines.append("| Run Set | Condition | $N$ | Full TP (req/s) | Steady TP (req/s) | TP $\\Delta$ (%) | Full p50 (ms) | Steady p50 (ms) | p50 $\\Delta$ (%) | Steady p95 (ms) | Steady p99 (ms) | Failures |")
+    lines.append("| Run Set | Condition | $N$ | Whole TP (req/s) | Hold TP (req/s) | TP $\\\\Delta$ (%) | Whole p50 (ms) | Hold p50 (ms) | p50 $\\\\Delta$ (%) | Hold p95 (ms) | Hold p99 (ms) | Failures |")
     lines.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
     for (run_set, cond_id), d in sorted(dispersion.items()):
@@ -495,7 +504,7 @@ def write_markdown_audit(
         s_p50 = d["steady_p50"]["mean"]
         p50_delta = abs(f_p50 - s_p50) / f_p50 * 100.0 if f_p50 > 0 else 0.0
 
-        # find sample steady p95 and p99
+        # find sample hold p95 and p99
         cond_records = [r for r in canonical_records if r["run_set"] == run_set and r["condition_id"] == cond_id]
         s_p95 = round(statistics.mean(r["steady_p95"] for r in cond_records if r["steady_p95"] is not None), 2)
         s_p99 = round(statistics.mean(r["steady_p99"] for r in cond_records if r["steady_p99"] is not None), 2)
@@ -505,17 +514,17 @@ def write_markdown_audit(
 
     lines.append("")
     lines.append("### 4.1 Granular Observations")
-    lines.append("1. **Throughput Divergence in Ramping Workloads:** In `java21-endpoint-isolation` (products: 75.3 vs 96.3 req/s; orders: 19.1 vs 24.1 req/s) and `cpu-control` (70.7 vs 90.5 req/s), full-run throughput is ~21-22% lower than steady-state throughput. This is an expected artifact of averaging over the 15-second linear VU ramp-up.")
-    lines.append("2. **Throughput Invariance in Bottleneck Workloads:** In all serialized synchronization conditions (`synchronized`, `reentrant-lock`, `blocking-jni`), throughput is invariant within < 0.8% (1.96 to 2.00 vs 1.97 req/s). The system reaches full saturation almost instantly.")
-    lines.append("3. **The 3918 ms vs. 4929 ms Latency Shift:** In `java21-primary-matrix` (`platform-synchronized`), full-run median latency was reported as 3917.56 ms, while steady-state median latency is 4929.49 ms (+25.8% variance). This confirms that reporting full-run percentiles masked ~1000 ms of steady-state queue wait time for synchronized platform threads.")
+    lines.append("1. **Throughput Divergence in Ramping Workloads:** In `java21-endpoint-isolation` (products: 75.3 vs 96.3 req/s; orders: 19.1 vs 24.1 req/s) and `cpu-control` (70.7 vs 90.5 req/s), whole-run throughput is ~21-22% lower than constant-VU hold throughput due to the 15-second VU ramp-up.")
+    lines.append("2. **Throughput Stability in Saturated Regimes:** In serialized conditions (`synchronized`, `reentrant-lock`, `blocking-jni`), hold throughput remains 1.93–1.97 req/s across trials.")
+    lines.append("3. **Ramp-Up Latency Shift (`platform-synchronized`):** In `java21-primary-matrix` (`platform-synchronized`), whole-run median latency was 3917.56 ms, while constant-VU hold median latency is **4931.24 ms** (+25.87% over whole-run; -20.56% whole-run shortfall relative to hold).")
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append("## 5. Trial-Level Dispersion Analysis ($N=3$ Within-Treatment Spread)")
+    lines.append("## 5. Descriptive Trial-Level Dispersion ($N=3$ Within-Treatment Spread)")
     lines.append("")
-    lines.append("To determine whether the $N=3$ process trials are statistically defensible as mechanism-isolation units, dispersion metrics (min, max, median, mean, standard deviation, and spread $\\Delta$) were computed for steady-state median latency:")
+    lines.append("Descriptive dispersion metrics (min, max, median, mean, sample SD $s$, and spread $\\\\Delta$) across hold-window trial medians ($N=3$ process runs):")
     lines.append("")
-    lines.append("| Run Set | Condition | $N$ | Min p50 (ms) | Max p50 (ms) | Median p50 (ms) | Mean p50 (ms) | Std Dev (ms) | Spread $\\Delta$ (ms) |")
+    lines.append("| Run Set | Condition | $N$ | Min p50 (ms) | Max p50 (ms) | Median p50 (ms) | Mean p50 (ms) | Sample SD (ms) | Spread $\\\\Delta$ (ms) |")
     lines.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
     for (run_set, cond_id), d in sorted(dispersion.items()):
@@ -525,9 +534,9 @@ def write_markdown_audit(
         lines.append(f"| `{run_set}` | `{cond_id}` | {n} | {st['min']} | {st['max']} | {st['median']} | {st['mean']} | {sd_str} | **{st['spread']}** |")
 
     lines.append("")
-    lines.append("### 5.1 Steady-State Throughput Dispersion Analysis")
+    lines.append("### 5.1 Hold-Window Throughput Dispersion Summary")
     lines.append("")
-    lines.append("| Run Set | Condition | $N$ | Min TP (req/s) | Max TP (req/s) | Median TP (req/s) | Mean TP (req/s) | Std Dev (req/s) | Spread $\\Delta$ (req/s) |")
+    lines.append("| Run Set | Condition | $N$ | Min TP (req/s) | Max TP (req/s) | Median TP (req/s) | Mean TP (req/s) | Sample SD (req/s) | Spread $\\\\Delta$ (req/s) |")
     lines.append("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
     for (run_set, cond_id), d in sorted(dispersion.items()):
@@ -537,32 +546,31 @@ def write_markdown_audit(
         lines.append(f"| `{run_set}` | `{cond_id}` | {n} | {st['min']:.4f} | {st['max']:.4f} | {st['median']:.4f} | {st['mean']:.4f} | {sd_str} | **{st['spread']:.4f}** |")
 
     lines.append("")
-    lines.append("### 5.2 Dispersion Findings by Architectural Category")
-    lines.append("1. **Diagnostic Controls (`no-lock`, `native-short`, `products`):** Exhibited negligible within-treatment spread ($\\Delta \\le 0.47\\text{ ms}$, standard deviation $\\le 0.18\\text{ ms}$). Execution time is dominated entirely by the fast-path return or sleep.")
-    lines.append("2. **Synchronized Critical Sections (`platform-synchronized`, `synchronized`):** Exhibited tightly bounded spread ($\\Delta \\le 7.41\\text{ ms}$, standard deviation $\\le 3.63\\text{ ms}$). Under HotSpot monitor queueing, thread wakeup and lock acquisition are exceptionally regular.")
-    lines.append("3. **ReentrantLock Conditions (`payments-reentrant-lock`, `reentrant-lock`):** Exhibited moderate spread ($\\Delta \\approx 16-25\\text{ ms}$, standard deviation $\\approx 13-18\\text{ ms}$). This dispersion is directly attributable to non-fair barging behavior in Java `ReentrantLock` (`AbstractQueuedSynchronizer`), where incoming threads can bypass waiting threads in the sync queue.")
-    lines.append("4. **JNI Carrier Blocking (`blocking-jni` across $N=9$ trials):** Spread across all 9 trials was $\\Delta = 33.79\\text{ ms}$ (mean $4963.36\\text{ ms} \\pm 12.73\\text{ ms}$). Carrier monopolization during native OS syscalls behaves with high reproducibility across repeated test runs.")
+    lines.append("### 5.2 Descriptive Findings by Architectural Category")
+    lines.append("1. **Diagnostic Controls (`no-lock`, `native-short`, `products`):** Narrow between-trial median spread ($\\\\Delta \\\\le 0.47\\\\text{ ms}$, sample SD $\\\\le 0.18\\\\text{ ms}$).")
+    lines.append("2. **Synchronized Critical Sections (`platform-synchronized`, `synchronized`):** Bounded between-trial median spread ($\\\\Delta \\\\le 14.73\\\\text{ ms}$ across Strata 1/5).")
+    lines.append("3. **ReentrantLock Conditions (`payments-reentrant-lock`, `reentrant-lock`):** Wider between-trial median spread ($\\\\Delta \\\\approx 16\\\\text{--}32\\\\text{ ms}$, sample SD $s \\\\approx 13\\\\text{--}18\\\\text{ ms}$ across $N=3$ trial medians; descriptive variation consistent with non-fair lock scheduling, not a request-level acquisition trace).")
+    lines.append("4. **JNI Carrier Blocking (`blocking-jni` across $N=9$ trials):** Between-trial median spread across all 9 trials was $\\\\Delta = 33.79\\\\text{ ms}$ (mean $4963.36\\\\text{ ms} \\\\pm 12.73\\\\text{ ms}$).")
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append("## 6. Methodological Assessment: Did Full-Run Aggregation Alter Thesis Conclusions?")
+    lines.append("## 6. Methodological Assessment of Dual-Window Reporting")
     lines.append("")
-    lines.append("### 6.1 Evaluation of Core Hypotheses")
+    lines.append("### 6.1 Summary of Core Mechanisms")
     lines.append("")
-    lines.append("1. **Hypothesis 1: Virtual Threads Monopolize Carrier under Java 21 `synchronized`:**")
-    lines.append("   - *Evaluation:* **Confirmed and Strengthened.** In steady state ($t \\in [15\\text{s}, 45\\text{s}]$), under a 1-carrier pool, throughput is pegged at exactly $1.96 - 1.97\\text{ req/s}$ with p50 latency at $4966.79\\text{ ms}$. In Java 24, where monitor unpinning was introduced, virtual threads unmount freely. Whole-window aggregation did not distort this conclusion.")
+    lines.append("1. **Hypothesis 1 (Monitor Pinning vs. Serialization under Java 21):**")
+    lines.append("   - Within the 30-second constant-VU hold window ($t \\\\in [15\\\\text{s}, 45\\\\text{s}]$) under 1-carrier isolation, `synchronized` held `1.967 req/s` (`4966.72 ms` mean hold p50, `108` qualifying JFR pins $\\\\ge 20\\\\text{ ms}$/trial), while `ReentrantLock` yielded `0` qualifying pins at `1.956 req/s` (`4981.76 ms`). In Java 24.0.2 (JEP 491), qualifying pins dropped to `0` (`1.967 req/s`).")
     lines.append("")
-    lines.append("2. **Hypothesis 2: JNI Native Blocking Occupies Carrier Thread Silently:**")
-    lines.append("   - *Evaluation:* **Confirmed and Strengthened.** In steady state, `/native` throughput is identical to `payments-synchronized` ($1.97\\text{ req/s}$ with 10 VUs), yet emits exactly zero `jdk.VirtualThreadPinned` events. Recalculation confirms this saturation is sustained throughout the entire 30-second measurement window.")
+    lines.append("2. **Hypothesis 2 (JNI Carrier Occupation & JFR Blind Spot):**")
+    lines.append("   - Within the hold window, `/native` (`nanosleep`) throttled Java 21.0.8 hold throughput to `1.97 req/s` with `1.06%` mean process CPU (`1.04%` across all 9 multi-JDK trials) and `0` qualifying JFR pinning events across all 27 JNI-family runs.")
     lines.append("")
-    lines.append("3. **Hypothesis 3: ReentrantLock Mitigates Pinning Under I/O Bottlenecks:**")
-    lines.append("   - *Evaluation:* **Confirmed.** Steady-state analysis confirms that while `ReentrantLock` serializes behind exclusive CPU work, it unmounts during cooperative blocking, whereas `synchronized` in Java 21 pins the carrier.")
+    lines.append("3. **Hypothesis 3 (`ReentrantLock` Unpinning vs. Serialization Bound):**")
+    lines.append("   - Hold-window evaluation confirms `ReentrantLock` removes Java 21 qualifying monitor pins while critical-section throughput remains bounded near $\\\\mu = 1 / 0.500\\\\text{s} = 2.0\\\\text{ req/s}$.")
     lines.append("")
-    lines.append("### 6.2 Required Thesis Text Revisions")
-    lines.append("The author must update Section 3.8 and Chapter 4 of the thesis to reflect these findings:")
-    lines.append("1. Explicitly state that reported dashboard throughput figures for non-saturated workloads (`products`, `orders`, `cpu-control`) represent whole-run throughput and were lower by 20–28% due to the 15-second ramp-up stage.")
-    lines.append("2. Acknowledge that the steady-state median latency for `platform-synchronized` under 10 VUs is ~4930 ms rather than the whole-run median of ~3918 ms.")
-    lines.append("3. Adopt the verified 0.765% throughput variance figure when discussing steady-state stability in Section 3.1.")
+    lines.append("### 6.2 Aligned Reporting Notes")
+    lines.append("1. Report whole-run observed span side-by-side with the 30 s constant-VU hold window.")
+    lines.append("2. Cite Stratum 1 `platform-synchronized` constant-VU hold median latency of `4931.24 ms` vs. whole-run `3917.56 ms`.")
+    lines.append("3. Cite both observed-span (`0.2478%`) and nominal 55.0 s sensitivity (`0.7645%`) throughput deltas alongside nearest-rank p50 delta (`0.1820%`).")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -600,7 +608,9 @@ def main() -> int:
     print("Loading reconciliation audit record (run-10vus-20261008-142445.json)...")
     recon_rec = load_reconciliation_record()
 
-    # Verify reconciliation numbers
+    # Verify reconciliation numbers (both observed-span primary and 55s nominal sensitivity)
+    rec_obs_tp = recon_rec["full_throughput"]
+    rec_obs_delta_pct = recon_rec["throughput_delta_pct"]
     rec_full_tp = recon_rec["full_reqs"] / 55.0
     rec_steady_tp = recon_rec["steady_reqs"] / 30.0
     rec_tp_delta_abs = abs(rec_full_tp - rec_steady_tp)
@@ -612,11 +622,17 @@ def main() -> int:
 
     print("\n--- Reconciliation Run Verification ---")
     print(f"File: {recon_rec['k6_file']}")
-    print(f"Full Run (55s): {recon_rec['full_reqs']} reqs -> {rec_full_tp:.6f} req/s, p50 = {rec_p50_full} ms")
-    print(f"Steady State (30s): {recon_rec['steady_reqs']} reqs -> {rec_steady_tp:.6f} req/s, p50 = {rec_p50_steady} ms")
-    print(f"Throughput Delta: {rec_tp_delta_abs:.6f} req/s ({rec_tp_delta_pct:.4f}%)")
-    print(f"p50 Latency Delta: {rec_p50_delta_abs:.2f} ms ({rec_p50_delta_pct:.4f}%)")
+    print(f"Observed Span ({recon_rec['actual_span_s']:.3f}s): {recon_rec['full_reqs']} reqs -> {rec_obs_tp:.4f} req/s (delta vs hold: {rec_obs_delta_pct:.4f}%)")
+    print(f"Nominal Span (55.000s sensitivity): {recon_rec['full_reqs']} reqs -> {rec_full_tp:.6f} req/s (delta vs hold: {rec_tp_delta_pct:.4f}%)")
+    print(f"Hold Window (30.000s): {recon_rec['steady_reqs']} reqs -> {rec_steady_tp:.6f} req/s, p50 = {rec_p50_steady} ms")
+    print(f"Whole-Run p50 = {rec_p50_full} ms | p50 Delta: {rec_p50_delta_abs:.2f} ms ({rec_p50_delta_pct:.4f}%)")
     print("---------------------------------------\n")
+
+    assert recon_rec["full_reqs"] == 109, f"Unexpected reconciliation full_reqs: {recon_rec['full_reqs']}"
+    assert recon_rec["steady_reqs"] == 59, f"Unexpected reconciliation steady_reqs: {recon_rec['steady_reqs']}"
+    assert abs(rec_obs_delta_pct - 0.2478) < 0.005, f"Unexpected observed-span delta: {rec_obs_delta_pct}"
+    assert abs(rec_tp_delta_pct - 0.7645) < 0.005, f"Unexpected nominal-span delta: {rec_tp_delta_pct}"
+    assert rec_p50_full is not None and rec_p50_steady is not None
 
     if args.verify_reconciliation:
         return 0

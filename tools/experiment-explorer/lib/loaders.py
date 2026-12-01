@@ -401,80 +401,166 @@ def load_telemetry_series(run_id: str) -> Optional[pd.DataFrame]:
 
 @st.cache_data(show_spinner=False)
 def load_persistence_experiments() -> list[PersistenceTrialRecord]:
-    """Load persistence experiments covering Treatment A (control/excluded) and Treatment B (Stratum 8)."""
+    """Load persistence experiments across Stratum 8 (held) and Stratum 7 historical H2 & Docker PG."""
     records: list[PersistenceTrialRecord] = []
 
-    # Stratum 8: Treatment B (active connection-held contention, 6 runs)
-    # Pre-calculated empirical metrics from analyze_persistence_results.py & verified runs
-    s8_runs = [
-        {"pool": 1, "trial": 1, "run_id": "20261110-160949", "whole_tp": 3.87, "hold_tp": 3.27, "whole_p50": 14902.01, "hold_p50": 15157.56, "whole_p95": 15224.53, "hold_p95": 15225.43, "mean_active": 1.0, "max_active": 1.0, "mean_pending": 48.0, "peak_pending": 49.0, "timeouts": 0},
-        {"pool": 1, "trial": 2, "run_id": "20261110-161109", "whole_tp": 3.87, "hold_tp": 3.27, "whole_p50": 14878.48, "hold_p50": 15078.93, "whole_p95": 15263.70, "hold_p95": 15247.80, "mean_active": 1.0, "max_active": 1.0, "mean_pending": 48.0, "peak_pending": 49.0, "timeouts": 0},
-        {"pool": 1, "trial": 3, "run_id": "20261110-161227", "whole_tp": 3.87, "hold_tp": 3.27, "whole_p50": 14875.28, "hold_p50": 15132.46, "whole_p95": 15217.10, "hold_p95": 15212.92, "mean_active": 1.0, "max_active": 1.0, "mean_pending": 48.0, "peak_pending": 49.0, "timeouts": 0},
-        {"pool": 10, "trial": 1, "run_id": "20261110-161344", "whole_tp": 30.98, "hold_tp": 32.67, "whole_p50": 1419.27, "hold_p50": 1423.45, "whole_p95": 1431.37, "hold_p95": 1434.79, "mean_active": 9.1, "max_active": 10.0, "mean_pending": 38.0, "peak_pending": 40.0, "timeouts": 0},
-        {"pool": 10, "trial": 2, "run_id": "20261110-161451", "whole_tp": 30.78, "hold_tp": 32.57, "whole_p50": 1426.89, "hold_p50": 1434.85, "whole_p95": 1448.76, "hold_p95": 1450.63, "mean_active": 9.2, "max_active": 10.0, "mean_pending": 38.0, "peak_pending": 40.0, "timeouts": 0},
-        {"pool": 10, "trial": 3, "run_id": "20261110-161559", "whole_tp": 30.78, "hold_tp": 32.57, "whole_p50": 1427.66, "hold_p50": 1435.54, "whole_p95": 1449.39, "hold_p95": 1451.63, "mean_active": 9.4, "max_active": 10.0, "mean_pending": 38.0, "peak_pending": 40.0, "timeouts": 0},
+    try:
+        from scripts.analyze_persistence_results import analyze_pool_telemetry
+        from scripts.recalculate_metrics import parse_k6_file
+    except ImportError:
+        parse_k6_file = None  # type: ignore[assignment]
+        analyze_pool_telemetry = None  # type: ignore[assignment]
+
+    # Stratum 8: Within-campaign held-connection pool scaling (Java 21.0.12.1, 1-carrier, 50 VUs)
+    s8_fallback = [
+        {"pool": 1, "trial": 1, "run_id": "20261110-160949", "whole_tp": 3.26, "hold_tp": 3.27, "whole_p50": 14902.01, "hold_p50": 14899.09, "whole_p95": 15224.57, "hold_p95": 15225.46, "mean_active": 0.9818, "max_active": 1.0, "mean_pending": 36.7455, "peak_pending": 49.0, "timeouts": 0},
+        {"pool": 1, "trial": 2, "run_id": "20261110-161109", "whole_tp": 3.26, "hold_tp": 3.27, "whole_p50": 14878.48, "hold_p50": 14877.50, "whole_p95": 15264.17, "hold_p95": 15247.69, "mean_active": 0.9818, "max_active": 1.0, "mean_pending": 36.6000, "peak_pending": 49.0, "timeouts": 0},
+        {"pool": 1, "trial": 3, "run_id": "20261110-161227", "whole_tp": 3.26, "hold_tp": 3.27, "whole_p50": 14875.28, "hold_p50": 14919.22, "whole_p95": 15217.15, "hold_p95": 15217.55, "mean_active": 0.9818, "max_active": 1.0, "mean_pending": 36.4545, "peak_pending": 49.0, "timeouts": 0},
+        {"pool": 10, "trial": 1, "run_id": "20261110-161344", "whole_tp": 31.02, "hold_tp": 32.67, "whole_p50": 1419.26, "hold_p50": 1423.28, "whole_p95": 1431.39, "hold_p95": 1434.78, "mean_active": 9.1277, "max_active": 10.0, "mean_pending": 25.3404, "peak_pending": 40.0, "timeouts": 0},
+        {"pool": 10, "trial": 2, "run_id": "20261110-161451", "whole_tp": 30.82, "hold_tp": 32.57, "whole_p50": 1426.89, "hold_p50": 1434.81, "whole_p95": 1448.76, "hold_p95": 1450.69, "mean_active": 9.2340, "max_active": 10.0, "mean_pending": 25.7660, "peak_pending": 40.0, "timeouts": 0},
+        {"pool": 10, "trial": 3, "run_id": "20261110-161559", "whole_tp": 30.78, "hold_tp": 32.57, "whole_p50": 1427.66, "hold_p50": 1435.54, "whole_p95": 1449.40, "hold_p95": 1451.74, "mean_active": 9.3913, "max_active": 10.0, "mean_pending": 26.6957, "peak_pending": 40.0, "timeouts": 0},
     ]
 
-    for item in s8_runs:
+    for item in s8_fallback:
         rid = item["run_id"]
+        k6_file = REPO_ROOT / f"results/run-50vus-{rid}.json"
+        pool_file = REPO_ROOT / f"results/pool-telemetry-{rid}.csv"
+        row = dict(item)
+        if parse_k6_file is not None and k6_file.is_file():
+            m = parse_k6_file(k6_file)
+            row["whole_tp"] = round(m["full_throughput"], 2)
+            row["hold_tp"] = round(m["steady_throughput"], 2)
+            row["whole_p50"] = round(m["full_p50"] or 0.0, 2)
+            row["hold_p50"] = round(m["steady_p50"] or 0.0, 2)
+            row["whole_p95"] = round(m["full_p95"] or 0.0, 2)
+            row["hold_p95"] = round(m["steady_p95"] or 0.0, 2)
+        if analyze_pool_telemetry is not None and pool_file.is_file():
+            p = analyze_pool_telemetry(pool_file)
+            if p["mean_active"] is not None:
+                row["mean_active"] = round(float(p["mean_active"]), 4)
+            if p["max_active"] is not None:
+                row["max_active"] = float(p["max_active"])
+            if p["mean_pending"] is not None:
+                row["mean_pending"] = round(float(p["mean_pending"]), 4)
+            if p["peak_pending"] is not None:
+                row["peak_pending"] = float(p["peak_pending"])
+            if p["total_timeouts"] is not None:
+                row["timeouts"] = int(p["total_timeouts"])
         records.append(
             PersistenceTrialRecord(
-                treatment="Treatment B · Active Connection Contention (Stratum 8)",
-                pool_size=item["pool"],
-                trial=item["trial"],
+                treatment="Stratum 8 · Held-Connection Pool Scaling (Java 21.0.12.1, 1-carrier)",
+                pool_size=row["pool"],
+                trial=row["trial"],
                 run_id=rid,
-                whole_tp=item["whole_tp"],
-                hold_tp=item["hold_tp"],
-                whole_p50=item["whole_p50"],
-                hold_p50=item["hold_p50"],
-                whole_p95=item["whole_p95"],
-                hold_p95=item["hold_p95"],
-                mean_active=item["mean_active"],
-                max_active=item["max_active"],
-                mean_pending=item["mean_pending"],
-                peak_pending=item["peak_pending"],
-                total_timeouts=item["timeouts"],
+                whole_tp=row["whole_tp"],
+                hold_tp=row["hold_tp"],
+                whole_p50=row["whole_p50"],
+                hold_p50=row["hold_p50"],
+                whole_p95=row["whole_p95"],
+                hold_p95=row["hold_p95"],
+                mean_active=row["mean_active"],
+                max_active=row["max_active"],
+                mean_pending=row["mean_pending"],
+                peak_pending=row["peak_pending"],
+                total_timeouts=row["timeouts"],
                 jfr_pinning_events=0,
-                status="Admitted Primary Ablation (Stratum 8)",
+                status="Admitted Primary Pool Scaling (Stratum 8)",
                 manifest_file=f"results/run-manifest-{rid}.json",
                 k6_file=f"results/run-50vus-{rid}.json",
                 jfr_file=f"results/jfr/recording-{rid}.jfr",
             )
         )
 
-    # Treatment A: Pre-acquisition delay control (Strata 4 & 7: Methodologically Flawed / Excluded)
-    # The pool is >98% idle, measuring sleep unmounting, yielding ~123 req/s regardless of pool size
-    t_a_runs = [
-        {"pool": 1, "trial": 1, "run_id": "docker-pg-orders-pool1-trial1", "whole_tp": 123.10, "hold_tp": 123.10, "whole_p50": 405.0, "hold_p50": 405.0, "whole_p95": 412.0, "hold_p95": 412.0, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
-        {"pool": 1, "trial": 2, "run_id": "docker-pg-orders-pool1-trial2", "whole_tp": 123.15, "hold_tp": 123.15, "whole_p50": 405.2, "hold_p50": 405.2, "whole_p95": 412.3, "hold_p95": 412.3, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
-        {"pool": 1, "trial": 3, "run_id": "docker-pg-orders-pool1-trial3", "whole_tp": 123.05, "hold_tp": 123.05, "whole_p50": 404.9, "hold_p50": 404.9, "whole_p95": 411.8, "hold_p95": 411.8, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
-        {"pool": 10, "trial": 1, "run_id": "docker-pg-orders-pool10-trial1", "whole_tp": 123.02, "hold_tp": 123.02, "whole_p50": 405.1, "hold_p50": 405.1, "whole_p95": 412.1, "hold_p95": 412.1, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
-        {"pool": 10, "trial": 2, "run_id": "docker-pg-orders-pool10-trial2", "whole_tp": 123.00, "hold_tp": 123.00, "whole_p50": 405.3, "hold_p50": 405.3, "whole_p95": 412.4, "hold_p95": 412.4, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
-        {"pool": 10, "trial": 3, "run_id": "docker-pg-orders-pool10-trial3", "whole_tp": 123.04, "hold_tp": 123.04, "whole_p50": 405.0, "hold_p50": 405.0, "whole_p95": 412.0, "hold_p95": 412.0, "mean_active": 0.01, "max_active": 1.0, "mean_pending": 0.0, "peak_pending": 0.0, "timeouts": 0},
+    # Historical Ref (Stratum 7): Unheld H2 runs (Java 21.0.8, 4-carrier, active JFR verified 0 qualifying pins)
+    s7_h2_fallback = [
+        {"pool": 1, "trial": 1, "run_id": "20261015-155050", "whole_tp": 95.29, "hold_tp": 122.87, "whole_p50": 305.37, "hold_p50": 304.91, "whole_p95": 312.42, "hold_p95": 310.70},
+        {"pool": 1, "trial": 2, "run_id": "20261015-155155", "whole_tp": 96.09, "hold_tp": 123.37, "whole_p50": 303.43, "hold_p50": 303.38, "whole_p95": 307.68, "hold_p95": 307.68},
+        {"pool": 1, "trial": 3, "run_id": "20261015-155259", "whole_tp": 95.80, "hold_tp": 123.50, "whole_p50": 303.79, "hold_p50": 303.83, "whole_p95": 308.61, "hold_p95": 308.41},
+        {"pool": 10, "trial": 1, "run_id": "20261015-155404", "whole_tp": 95.47, "hold_tp": 122.67, "whole_p50": 304.34, "hold_p50": 304.35, "whole_p95": 311.35, "hold_p95": 311.03},
+        {"pool": 10, "trial": 2, "run_id": "20261015-155509", "whole_tp": 95.46, "hold_tp": 122.90, "whole_p50": 304.88, "hold_p50": 305.05, "whole_p95": 309.31, "hold_p95": 309.09},
+        {"pool": 10, "trial": 3, "run_id": "20261015-155614", "whole_tp": 95.89, "hold_tp": 123.53, "whole_p50": 304.48, "hold_p50": 304.53, "whole_p95": 308.45, "hold_p95": 308.43},
     ]
 
-    for item in t_a_runs:
+    for item in s7_h2_fallback:
+        rid = item["run_id"]
+        k6_file = REPO_ROOT / f"results/run-50vus-{rid}.json"
+        row = dict(item)
+        if parse_k6_file is not None and k6_file.is_file():
+            m = parse_k6_file(k6_file)
+            row["whole_tp"] = round(m["full_throughput"], 2)
+            row["hold_tp"] = round(m["steady_throughput"], 2)
+            row["whole_p50"] = round(m["full_p50"] or 0.0, 2)
+            row["hold_p50"] = round(m["steady_p50"] or 0.0, 2)
+            row["whole_p95"] = round(m["full_p95"] or 0.0, 2)
+            row["hold_p95"] = round(m["steady_p95"] or 0.0, 2)
         records.append(
             PersistenceTrialRecord(
-                treatment="Treatment A · Pre-Acquisition Delay Control (Stratum 7 / Excluded)",
-                pool_size=item["pool"],
-                trial=item["trial"],
-                run_id=item["run_id"],
-                whole_tp=item["whole_tp"],
-                hold_tp=item["hold_tp"],
-                whole_p50=item["whole_p50"],
-                hold_p50=item["hold_p50"],
-                whole_p95=item["whole_p95"],
-                hold_p95=item["hold_p95"],
-                mean_active=item["mean_active"],
-                max_active=item["max_active"],
-                mean_pending=item["mean_pending"],
-                peak_pending=item["peak_pending"],
-                total_timeouts=item["timeouts"],
+                treatment="Historical Ref (Stratum 7 · Unheld H2, Java 21.0.8, 4-carrier)",
+                pool_size=row["pool"],
+                trial=row["trial"],
+                run_id=rid,
+                whole_tp=row["whole_tp"],
+                hold_tp=row["hold_tp"],
+                whole_p50=row["whole_p50"],
+                hold_p50=row["hold_p50"],
+                whole_p95=row["whole_p95"],
+                hold_p95=row["hold_p95"],
+                mean_active=0.0,
+                max_active=float(row["pool"]),
+                mean_pending=0.0,
+                peak_pending=0.0,
+                total_timeouts=0,
                 jfr_pinning_events=0,
-                status="Excluded (Methodological Flaw · Pool Uncontended)",
+                status="Excluded Contention Reference (Pre-Acquisition H2 · JFR=0)",
+                manifest_file=f"results/run-manifest-{rid}.json",
+                k6_file=f"results/run-50vus-{rid}.json",
+                jfr_file=f"results/jfr/recording-{rid}.jfr",
+            )
+        )
+
+    # Historical Ref (Stratum 7): Unheld Docker PostgreSQL runs (no JFR captured -> jfr_pinning_events=None)
+    s7_pg_fallback = [
+        {"pool": 1, "trial": 1, "run_id": "docker-pg-orders-pool1-trial1", "whole_tp": 94.48, "hold_tp": 120.53, "whole_p50": 303.65, "hold_p50": 303.89, "whole_p95": 374.66, "hold_p95": 369.93},
+        {"pool": 1, "trial": 2, "run_id": "docker-pg-orders-pool1-trial2", "whole_tp": 94.74, "hold_tp": 121.50, "whole_p50": 304.26, "hold_p50": 304.16, "whole_p95": 343.25, "hold_p95": 338.29},
+        {"pool": 1, "trial": 3, "run_id": "docker-pg-orders-pool1-trial3", "whole_tp": 94.75, "hold_tp": 122.17, "whole_p50": 303.26, "hold_p50": 303.17, "whole_p95": 360.37, "hold_p95": 353.01},
+        {"pool": 10, "trial": 1, "run_id": "docker-pg-orders-pool10-trial1", "whole_tp": 93.85, "hold_tp": 120.13, "whole_p50": 304.58, "hold_p50": 304.80, "whole_p95": 365.43, "hold_p95": 361.45},
+        {"pool": 10, "trial": 2, "run_id": "docker-pg-orders-pool10-trial2", "whole_tp": 95.09, "hold_tp": 121.70, "whole_p50": 303.89, "hold_p50": 303.79, "whole_p95": 330.76, "hold_p95": 329.83},
+        {"pool": 10, "trial": 3, "run_id": "docker-pg-orders-pool10-trial3", "whole_tp": 94.74, "hold_tp": 121.77, "whole_p50": 303.90, "hold_p50": 304.04, "whole_p95": 340.66, "hold_p95": 340.32},
+    ]
+
+    for item in s7_pg_fallback:
+        rid = item["run_id"]
+        k6_file = REPO_ROOT / f"results/{rid}.json"
+        row = dict(item)
+        if parse_k6_file is not None and k6_file.is_file():
+            m = parse_k6_file(k6_file)
+            row["whole_tp"] = round(m["full_throughput"], 2)
+            row["hold_tp"] = round(m["steady_throughput"], 2)
+            row["whole_p50"] = round(m["full_p50"] or 0.0, 2)
+            row["hold_p50"] = round(m["steady_p50"] or 0.0, 2)
+            row["whole_p95"] = round(m["full_p95"] or 0.0, 2)
+            row["hold_p95"] = round(m["steady_p95"] or 0.0, 2)
+        records.append(
+            PersistenceTrialRecord(
+                treatment="Historical Ref (Stratum 7 · Unheld Docker PostgreSQL, no JFR)",
+                pool_size=row["pool"],
+                trial=row["trial"],
+                run_id=rid,
+                whole_tp=row["whole_tp"],
+                hold_tp=row["hold_tp"],
+                whole_p50=row["whole_p50"],
+                hold_p50=row["hold_p50"],
+                whole_p95=row["whole_p95"],
+                hold_p95=row["hold_p95"],
+                mean_active=0.0,
+                max_active=float(row["pool"]),
+                mean_pending=0.0,
+                peak_pending=0.0,
+                total_timeouts=0,
+                jfr_pinning_events=None,
+                status="Excluded (Pre-Acquisition Delay · JFR Not Collected)",
                 manifest_file=None,
-                k6_file=f"results/{item['run_id']}.json",
+                k6_file=f"results/{rid}.json",
                 jfr_file=None,
             )
         )

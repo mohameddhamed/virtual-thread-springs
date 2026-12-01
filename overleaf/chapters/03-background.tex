@@ -35,10 +35,10 @@ The default carrier scheduler for virtual threads is an instance of \path{java.u
 In Java 21, the cooperative unmounting mechanism is subject to a critical runtime limitation known as \textbf{carrier pinning}. When a virtual thread is pinned, it cannot unmount from its carrier thread upon encountering a blocking operation. Consequently, the underlying OS carrier thread remains blocked, unavailable to schedule any other virtual thread.
 
 \subsection{HotSpot C++ Continuation Freeze Mechanics}
-In the OpenJDK HotSpot C++ source code (\path{src/hotspot/share/runtime/continuationFreeze.cpp})~\cite{HotSpotSource}, continuation suspension executes through the internal freeze path. When a virtual thread attempts to yield, the runtime walks the call stack from the current frame to the continuation delimiter and checks whether intrinsic monitors are held:
+In the OpenJDK HotSpot C++ source code (\path{src/hotspot/share/runtime/continuationFreezeThaw.cpp}, tag \texttt{jdk-21.0.8-ga})~\cite{HotSpotSource}, continuation suspension executes through the internal freeze path (\texttt{freeze\_internal}). When a virtual thread attempts to yield (via \texttt{VirtualThread.java} \texttt{parkOnCarrierThread} fallback if yielding fails), the runtime checks whether intrinsic monitors are held:
 
 \begin{verbatim}
-// Simplified schematic HotSpot C++ check (continuationFreeze.cpp)
+// Simplified schematic HotSpot C++ check (continuationFreezeThaw.cpp)
 if (thread->held_monitor_count() > 0) {
     return freeze_pinned_monitor;
 }
@@ -59,7 +59,7 @@ However, JEP 491 explicitly does \textbf{not} eliminate all forms of carrier pin
 \begin{itemize}
   \item \textbf{Native Frames Remain Pinned:} Blocking calls executed while native frames exist on the stack continue to pin the carrier thread.
   \item \textbf{Class Initializer Execution:} Code executing inside static class initializers (\texttt{<clinit>}) remains pinned.
-  \item \textbf{Domain Serialization Remains Unchanged:} JEP 491 resolves the \emph{schedulability} bottleneck (carrier availability), but does not alter \emph{mutual exclusion}. A critical section that serializes execution continues to cap throughput to $\mu = 1/D$, as governed by Amdahl's Law~\cite{Amdahl1967}.
+  \item \textbf{Domain Serialization Remains Unchanged:} JEP 491 resolves the \emph{schedulability} bottleneck (carrier availability), but does not alter \emph{mutual exclusion}. A critical section that serializes execution continues to bound single-server service capacity to $\mu = 1/D$~\cite{Kleinrock1975}.
 \end{itemize}
 
 \section{Synchronization Primitives: Intrinsic Monitors vs. Explicit Locks}
@@ -71,17 +71,17 @@ Correct concurrent access to shared mutable state requires sequential consistenc
 Descending from Dijkstra's formulation of mutual exclusion~\cite{Dijkstra1965} and Hoare's structured monitor abstraction with condition wait queues~\cite{Hoare1974}, intrinsic monitors are built directly into the Java language and bytecode specification~\cite{JLS21,JVMS21}. Every Java object possesses an intrinsic monitor represented in the object's mark word. In HotSpot, monitor acquisition uses biased locking (historically) and thin locks optimized via atomic compare-and-swap (CAS) operations~\cite{Bacon2001}. When contention occurs, the thin lock is inflated into a heavyweight C++ \texttt{ObjectMonitor} containing OS-level mutexes and wait queues. In Java 21, because the inflated \texttt{ObjectMonitor} maintains direct pointers to the calling OS thread, virtual threads cannot yield while holding it.
 
 \subsection{Explicit Locks and the AbstractQueuedSynchronizer (AQS)}
-The \texttt{java.util.concurrent.locks} framework, engineered by Doug Lea~\cite{Lea2000}, implements synchronization in user space via the \texttt{AbstractQueuedSynchronizer} (AQS)~\cite{Lea2005AQS}. Drawing on scalable FIFO queue-lock designs such as CLH (Craig, Landin, and H{\"a}gersten) and MCS queue locks~\cite{MellorCrummey1991}, AQS adapts wait-queue node handoffs to support thread blocking and unparking via \texttt{LockSupport}.
+The \texttt{java.util.concurrent.locks} framework, engineered by Doug Lea~\cite{Lea2000}, implements synchronization in user space via the \texttt{AbstractQueuedSynchronizer} (AQS)~\cite{Lea2005AQS} (\path{AbstractQueuedSynchronizer.java}, tag \texttt{jdk-21.0.8-ga}~\cite{HotSpotSource}). Drawing on scalable FIFO queue-lock designs such as CLH (Craig, Landin, and H{\"a}gersten) and MCS queue locks~\cite{MellorCrummey1991}, AQS adapts wait-queue node handoffs to support thread blocking and unparking via \texttt{LockSupport}.
 
 In \texttt{ReentrantLock}, thread parking and unparking are managed through \path{LockSupport.park()} and \path{LockSupport.unpark()}. When a virtual thread encounters contention on a \texttt{ReentrantLock}:
 \begin{enumerate}
   \item The virtual thread enqueues an AQS node representing its wait state.
-  \item \texttt{LockSupport.park()} invokes the JVM continuation yield hook.
-  \item The virtual thread unmounts cleanly from its carrier thread, avoiding monitor pinning entirely.
+  \item \texttt{LockSupport.park()} invokes the virtual-thread yield hook in \path{VirtualThread.java} (avoiding \texttt{parkOnCarrierThread} when no monitor or native frame is held).
+  \item The virtual thread unmounts from its carrier thread without triggering monitor pinning.
 \end{enumerate}
 
-\subsection{The NonfairSync Barging Anomaly}
-By default, \texttt{ReentrantLock} uses a non-fair synchronization policy (\texttt{NonfairSync}). Unlike fair locks, which strictly respect FIFO queue ordering, \texttt{NonfairSync} allows newly arriving threads to execute a direct CAS acquisition on the lock state before inspecting the AQS wait queue. This "barging" behavior maximizes raw throughput by avoiding thread unpark overhead. However, under high virtual thread concurrency, barging induces substantial variance in wait times, producing elevated tail-latency dispersion ($\sigma$) compared to intrinsic monitors.
+\subsection{Non-Fair Locking (\texttt{NonfairSync}) and Fairness Semantics}
+By default, \texttt{ReentrantLock} uses a non-fair synchronization policy (\texttt{NonfairSync}). Under Java SE~21 Javadoc semantics, even \texttt{ReentrantLock(true)} (\texttt{FairSync}) only \emph{favors} granting access to the longest-waiting thread under contention and explicitly \textbf{does not guarantee strict execution FIFO} (since thread/carrier scheduling latency after \texttt{unpark()} and untimed \texttt{tryLock()} calls can reorder acquisition). By contrast, \texttt{NonfairSync} deliberately allows newly arriving threads to attempt a direct CAS acquisition on the lock state before inspecting the AQS wait queue ("barging"), reducing unpark handoff latency at the cost of less predictable per-request wait order. HotSpot intrinsic monitors (\texttt{synchronized}) are likewise non-fair. Consequently, differences in run-to-run dispersion between lock modes cannot be attributed to strict FIFO vs.\ non-FIFO causality without direct request-level acquisition-order traces.
 
 \section{Persistence Concurrency: JDBC and Connection Pools}
 \label{sec:persistence-concurrency}
@@ -98,15 +98,15 @@ HikariCP regulates access to a fixed pool of $K$ database connections using a sp
   \item If all $K$ connections are active, the calling thread blocks on a synchronous handoff queue (\texttt{SynchronousQueue}) until a connection is returned or a timeout (\texttt{connectionTimeout}, default $30\text{ s}$) expires.
 \end{enumerate}
 
-\subsection{The Downstream Bottleneck Shift Law}
-When virtual threads execute JDBC queries, standard socket blocking within the JDBC driver unmounts cleanly from carrier threads (provided the driver does not use \texttt{synchronized} blocks). However, virtual threads cannot expand downstream database capacity.
+\subsection{Downstream Bottleneck Shifting and Operational Pool Capacity}
+When virtual threads execute JDBC queries, standard socket blocking within the JDBC driver unmounts from carrier threads when the driver avoids holding intrinsic monitors across blocking calls. However, virtual threads cannot expand downstream database capacity.
 
-If an application holds a leased database connection across a blocking operation of duration $T_{\text{hold}}$, the maximum theoretical system throughput $X_{\text{max}}$ is strictly constrained by the connection pool size $K$ and Little's Law~\cite{Little1961}:
+If an application holds leased database connections with mean lease duration $E[T_{\text{lease}}]$ across a pool of size $K$, Little's Law~\cite{Little1961} ($L_{\text{pool}} = X \cdot E[T_{\text{lease}}]$ with active connections $L_{\text{pool}} \le K$) yields the operational throughput ceiling under stable leasing assumptions:
 \begin{equation}
   \label{eq:pool-capacity}
-  X_{\text{max}} = \frac{K}{T_{\text{hold}}}
+  X \le \frac{K}{E[T_{\text{lease}}]}
 \end{equation}
-Multiplexing 10,000 virtual threads onto the application tier cannot exceed this ceiling; instead, concurrent requests accumulate in the HikariCP checkout queue, shifting the bottleneck entirely from the web container to the database pool.
+Near full pool saturation ($L_{\text{pool}} \approx K$), throughput approaches $K / E[T_{\text{lease}}]$. Note that in our Stratum~8 benchmark, $T_{\text{hold}} = 300\text{ ms}$ is the injected callback sleep rather than the full measured $E[T_{\text{lease}}]$ (which also includes JDBC query and pool overhead). Multiplexing 50 or $10\,000$ virtual threads at the web tier cannot exceed this bound; instead, waiting requests accumulate in the HikariCP checkout queue, shifting the observed bottleneck from the web container to the database pool.
 
 \section{ThreadLocal Semantics and Request Context}
 \label{sec:threadlocal-semantics}
@@ -197,17 +197,17 @@ Rearranging Equation~\ref{eq:closed-loop} yields the theoretical mean response t
 
 When throughput $X$ plateaus at a system bottleneck, increasing the user population $N$ linearly inflates mean cycle time and response time. Under stationary equilibrium and low-variance unimodal service distributions, sample medians ($p50$) provide an empirical proxy for comparing with theoretical closed-loop response-time projections.
 
-\subsection{Amdahl's Law and Single-Server Serialization}
-Amdahl's Law~\cite{Amdahl1967} defines the maximum speedup $S$ attainable by parallelizing a workload with a strictly serial fraction $s$:
+\subsection{Amdahl's Speedup Limit vs.\ Single-Server Serialization Capacity}
+Amdahl's Law~\cite{Amdahl1967} defines the maximum speedup $S$ attainable by parallelizing a workload with a strictly serial fraction $s$ across $N$ processors:
 \begin{equation}
   \label{eq:amdahls-law}
   S(N) = \frac{1}{s + \frac{1 - s}{N}}
 \end{equation}
-As concurrency $N \to \infty$, the maximum speedup asymptotically approaches $1/s$.
+As concurrency $N \to \infty$, parallel speedup asymptotically approaches $1/s$.
 
-When an application contains a critical section protected by mutual exclusion with service duration $D$:
+Distinct from parallel speedup scaling, when an application contains a single-server critical section protected by mutual exclusion with mean service demand $D$~\cite{Kleinrock1975}, the maximum sustainable service rate per lock instance is bounded by:
 \begin{equation}
   \label{eq:serialization-ceiling}
   \mu = \frac{1}{D}
 \end{equation}
-The system's maximum service capacity is fundamentally constrained to $\mu\text{ req/s}$. In this regime, unmounting virtual threads or expanding carrier pools cannot exceed $\mu$; mutual exclusion enforces strict sequential processing through the critical section.
+In this regime, unmounting virtual threads or expanding carrier pools cannot raise throughput above $\mu$; mutual exclusion enforces sequential service through the critical section.

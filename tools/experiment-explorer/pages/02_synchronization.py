@@ -275,8 +275,8 @@ with st.expander("Migration guidance · Mutex refactoring"):
             These empirical synchronization measurements form the evidentiary basis for
             <b>Rule 1: The Mutex Refactoring Rule</b> (<span class="badge badge-primary">CLM-MIG-01</span>) and
             <b>Pattern 1: Safe Mutex Refactoring</b>. Unpinning carrier threads only recovers carrier availability
-            for unrelated work—it does not relieve endpoint serialization governed by Amdahl's Law.<br>
-            <i>Explore interactive Amdahl capacity sizing and production-grade refactoring patterns in
+            for unrelated work—it does not relieve single-server critical-section serialization (&mu; = 1 / D).<br>
+            <i>Explore interactive capacity sizing and refactoring patterns in
             <a href="./migration_guidelines">Page 07 · Migration Guidelines</a>.</i>
         </div>
         """,

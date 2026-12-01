@@ -76,10 +76,10 @@ def calculate_service_demand_capacity(
     concurrent_vus: int = 10,
     think_time_ms: float = 0.0,
 ) -> dict[str, float]:
-    """Calculate capacity and response time under Amdahl's Law and Little's Law.
+    """Calculate single-server capacity and response time under Little's Law.
 
     Models a closed-loop queueing network where N concurrent jobs serialize
-    behind a critical section with service demand S.
+    behind a critical section with service demand S (capacity ceiling mu = 1 / S).
 
     Closed-loop Interactive Response Time Law:
         R = (N / X) - Z
@@ -88,8 +88,8 @@ def calculate_service_demand_capacity(
         R = (N * S) - Z  (when think time Z = 0: R = N * S)
 
     Validated against Stratum 1 (PaymentService mutex):
-        service_demand = 500 ms, N = 10 VUs -> X = 2.0 req/s, R = 5,000 ms
-        Empirical Stratum 1: 1.97 req/s, 4,960 ms steady p50 (within 2% of theory).
+        service_demand = 500 ms, N = 10 VUs -> mu = 2.0 req/s, R = 5,000 ms
+        Empirical Stratum 1: 1.967 / 1.956 req/s, 4,966.7 / 4,981.8 ms hold p50.
     """
     if service_demand_ms <= 0.0:
         return {
@@ -106,7 +106,7 @@ def calculate_service_demand_capacity(
     z_sec = max(0.0, think_time_ms / 1000.0)
     n = max(1, concurrent_vus)
 
-    # Bottleneck theoretical ceiling (Amdahl's Law)
+    # Single-server serialization capacity ceiling (mu = 1 / S)
     x_max = 1.0 / s_sec
 
     # Exact Mean Value Analysis (MVA) for single-server closed queueing network
@@ -147,12 +147,12 @@ def calculate_downstream_pool_capacity(
 
     Models HikariCP connection pool contention under virtual threads (Stratum 8).
     Supports:
-      1. Closed-loop equilibrium (Little's Law for K parallel servers):
-         X_max = K / T_hold
+      1. Closed-loop equilibrium (Little's operational bound for K parallel servers):
+         X_max = K / E[T_lease]
          If N >= K: R = (N / K) * T_hold, Queue Wait W_q = (N/K - 1) * T_hold
-         Validated against Stratum 8:
-           - Pool 1: 300 ms hold, 50 VUs -> 3.33 req/s, 15,000 ms (Empirical: 3.27 req/s, 15,123 ms)
-           - Pool 10: 300 ms hold, 50 VUs -> 33.33 req/s, 1,500 ms (Empirical: 32.60 req/s, 1,431 ms)
+         Validated against Stratum 8 (unified nearest-rank http_req_duration):
+           - Pool 1: 300 ms hold, 50 VUs -> 3.33 req/s, 15,000 ms (Empirical: 3.27 req/s, 14,898.6 ms)
+           - Pool 10: 300 ms hold, 50 VUs -> 33.33 req/s, 1,500 ms (Empirical: 32.60 req/s, 1,431.2 ms)
       2. Open-loop timeout cascades:
          If arrival_rate > X_max and W_q > connection_timeout_ms, requests suffer acquisition timeouts.
     """
@@ -307,13 +307,14 @@ CORE_RULES: dict[int, MigrationRule] = {
             "risk to unrelated work."
         ),
         queueing_reality=(
-            "Amdahl's Law dictates that if a critical section dominates execution time, maximum throughput is "
-            "strictly capped by mu = 1 / T_critical. Refactoring to ReentrantLock unpins the carrier thread, "
-            "but competing virtual threads remain serialized at the application level."
+            "Single-server queueing capacity (mu = 1 / T_critical) limits maximum throughput whenever a critical "
+            "section dominates execution time. Refactoring to ReentrantLock removes monitor pinning in Java 21, "
+            "but competing virtual threads remain serialized at the application lock."
         ),
         rationale=(
-            "In Stratum 1 (parallelism=1), replacing synchronized with ReentrantLock yielded strictly 0% throughput "
-            "gain (1.97 req/s across all trials). Default non-fair ReentrantLock introduces AQS barging jitter."
+            "In Stratum 1 (parallelism=1), replacing synchronized with ReentrantLock yielded similar hold-window "
+            "throughput (1.967 vs. 1.956 req/s; 177 vs. 176 completions; p > 0 equivalence not claimed). Default "
+            "non-fair ReentrantLock exhibited wider descriptive spread across three run medians (sample SD s = 16.34 vs. 0.82 ms)."
         ),
         evidence_stratum="Stratum 1 & 4 (CLM-RQ1-01, CLM-RQ1-04, CLM-RQ1-05)",
         target_page="pages/02_synchronization.py",
@@ -353,14 +354,14 @@ CORE_RULES: dict[int, MigrationRule] = {
             "with an acquisition timeout or application-level semaphore appropriate to the service contract."
         ),
         queueing_reality=(
-            "Downstream Bottleneck Shift Law: Unpinning carrier threads only prevents runtime carrier exhaustion—it "
-            "transfers queue formation in full to the JDBC connection pool. Under Little's Law, maximum throughput is "
-            "capped at X_max = K / T_hold, regardless of virtual thread count."
+            "Downstream queue transfer under Little's operational capacity bound: unpinning carrier threads avoids "
+            "carrier starvation but transfers queue formation to the bounded JDBC pool (X <= K / E[T_lease]) "
+            "under connection-held saturation regardless of virtual thread count."
         ),
         rationale=(
-            "Stratum 8 empirically validated that pool size 1 capped throughput to 3.27 req/s with 15,123 ms p50 latency, "
-            "while pool size 10 scaled to 32.60 req/s with 1,431 ms p50. Virtual threads unmounted cleanly (0 pins), "
-            "shifting queueing entirely to HikariCP."
+            "Stratum 8 observed that pool size 1 bounded hold-window throughput to 3.27 req/s with 14,898.6 ms p50 latency, "
+            "while pool size 10 scaled to 32.60 req/s with 1,431.2 ms p50 (0 qualifying JFR pins >= 20 ms), "
+            "shifting queueing into HikariCP."
         ),
         evidence_stratum="Stratum 8 (CLM-RQ2-03, CLM-RQ2-04)",
         target_page="pages/05_persistence.py",
@@ -376,9 +377,10 @@ CORE_RULES: dict[int, MigrationRule] = {
             "Complement JFR with carrier thread pool queue latency metrics and operating system thread state monitoring."
         ),
         queueing_reality=(
-            "HotSpot's standard profile.jfc filters monitor pinning events lasting < 20 ms (the 20 ms blind spot). "
-            "Furthermore, direct native blocking calls bypass Continuation.yield() entirely and emit strictly 0 JFR events. "
-            "Virtual threads do NOT run on ForkJoinPool.commonPool(), but on DEFAULT_SCHEDULER."
+            "HotSpot's standard profile.jfc filters monitor pinning events lasting < 20 ms and omits virtual thread "
+            "mount/unmount events by default. Direct native C blocking calls bypass Continuation.yield() and emit "
+            "0 qualifying jdk.VirtualThreadPinned events. Virtual threads run on JDK's work-stealing carrier pool "
+            "rather than ForkJoinPool.commonPool()."
         ),
         rationale=(
             "Multi-tier telemetry is required: JFR pinning events + carrier pool queue latency + OS-level kernel wait metrics "
@@ -664,8 +666,8 @@ REFACTORING_PATTERNS: dict[str, RefactoringPattern] = {
             "}"
         ),
         invariants_and_gotchas=[
-            "Amdahl's Bottleneck Invariant: Refactoring to ReentrantLock does NOT increase throughput if the lock represents a domain serialization bottleneck (CLM-MIG-01).",
-            "AQS Barging Jitter: Non-fair ReentrantLock (default) allows incoming threads to barge ahead of queued waiters, increasing latency variance (CLM-RQ1-05).",
+            "Serialization Capacity Bound (CLM-MIG-01): Refactoring to ReentrantLock does NOT raise throughput if the lock itself is the single-server serialization bottleneck.",
+            "Descriptive Dispersion Note (CLM-RQ1-05): Default non-fair ReentrantLock exhibited wider run-median sample SD (s = 16.34 vs. 0.82 ms across N=3 trials), consistent with non-fair lock scheduling.",
             "Mandatory try-finally: Failing to unlock inside finally leads to permanent deadlock and uncollected virtual thread continuations.",
         ],
     ),
@@ -983,8 +985,9 @@ def evaluate_migration_readiness(
             if is_domain_bottleneck:
                 s3_risk = "HIGH"
                 s3_details = (
-                    "Critical section serializes a domain bottleneck. Amdahl's Law dictates that replacing synchronized "
-                    "with ReentrantLock will NOT raise endpoint throughput (CLM-MIG-01). Carrier pinning will occur on Java 21."
+                    "Critical section serializes a domain bottleneck. Single-server serialization capacity (mu = 1 / D) "
+                    "dictates that replacing synchronized with ReentrantLock will not raise endpoint throughput (CLM-MIG-01), "
+                    "though carrier pinning still occurs on Java 21."
                 )
                 prescribed_actions.append(
                     "Do not refactor synchronized to ReentrantLock expecting throughput gains (Rule 1). If carrier starvation "

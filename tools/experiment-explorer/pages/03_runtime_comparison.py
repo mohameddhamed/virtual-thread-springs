@@ -36,9 +36,9 @@ st.markdown(
         In Java 21, entering a <code>synchronized</code> block or calling <code>Object.wait()</code> pinned the virtual thread 
         to its carrier thread because HotSpot's object monitor implementation could not yield the underlying continuation.<br>
         <b>Java 24 (JEP 491)</b> redesigned the object monitor subsystem to support continuation parking (yielding the carrier).<br>
-        <b>The Core Finding:</b> JEP 491 completely removes JVM carrier pinning (<b>108 &rarr; 0 pinning events</b>), 
-        but does <b>not magically eliminate application-level serialization bottlenecks</b>. 
-        Throughput remains strictly bound to &approx; 1.97 req/s by Amdahl's Law.
+        <b>The Core Finding:</b> JEP 491 eliminates qualifying JVM monitor pinning (<b>108 &rarr; 0 qualifying events &ge; 20 ms</b>), 
+        but does <b>not eliminate application-level serialization bottlenecks</b>. 
+        Hold-window throughput remains bounded by single-server capacity (&mu; &approx; 2.0 req/s; observed 1.967 req/s).
     </div>
     """,
     unsafe_allow_html=True,
@@ -95,7 +95,7 @@ with v_col1:
     )
     fig_tp.update_layout(yaxis=dict(range=[0, 2.5]), yaxis_title="Throughput (req/s)")
     st.plotly_chart(fig_tp, width="stretch", theme=None)
-    st.caption("Throughput is virtually identical (~1.967 req/s) across both runtimes.")
+    st.caption("Hold-window throughput remains ~1.967 req/s across synchronized Java 21/24 runs (unpinned lock ~1.956–1.967).")
 
 # 2. JFR Pinning Events Comparison
 with v_col2:
@@ -119,7 +119,7 @@ with v_col2:
     )
     fig_jfr.update_layout(yaxis_title="Pinning Event Count")
     st.plotly_chart(fig_jfr, width="stretch", theme=None)
-    st.caption("Java 24 object monitors emit strictly 0 pinning events (JEP 491).")
+    st.caption("Java 24 object monitors emit 0 qualifying pinning events (>= 20 ms, JEP 491).")
 
 # 3. p95 Latency Comparison
 with v_col3:
@@ -151,27 +151,27 @@ st.markdown("---")
 st.subheader("Architectural Analysis: The 4,983 ms vs. 9,001 ms p95 Divergence")
 st.markdown(
     """
-    A critical empirical discovery shown in Panel 3 is that steady-state **p95 latency rose from 
+    A critical empirical discovery shown in Panel 3 is that constant-VU hold **p95 latency rose from 
     &approx; 4,983 ms on Java 21 to &approx; 9,001 ms on Java 24** under `synchronized` contention:
     
     1. **In Java 21 (Pinned Execution):** The single carrier thread was pinned to the running virtual thread. 
        Other virtual threads remained blocked from executing on that carrier. The admission queue remained tightly coupled to carrier cycles.
     2. **In Java 24 (Unpinned Execution):** With JEP 491, virtual threads yield the carrier when blocked at `monitorenter`. 
-       All 10 concurrent VUs successfully submit requests and park their continuations into the HotSpot monitor wait list. 
+       All 10 concurrent VUs successfully submit requests and park into monitor wait queues. 
        Because 10 virtual threads are concurrently queued for a 500 ms serialized lock, the tail of the queue 
        experiences cumulative queueing delay approaching $10 \\times 500\\text{ ms} + \\text{overheads} \\approx 9,000\\text{ ms}$.
     3. **Conclusion for Engineering Teams:** JEP 491 prevents carrier starvation across independent endpoints, 
-       but for requests that contend on the **same** shared critical section, queuing latency is determined by Amdahl's Law.
-    """
+       but for requests that contend on the **same** shared critical section, queueing latency is governed by single-server serialization capacity ($\\mu = 1 / D$).
+    \"\"\"
 )
 
-st.markdown("---")
+st.markdown(\"---\")
 
 # 4. Authoritative Verification Table (Preserving Both Measurement Windows)
-st.subheader("Authoritative Dual-Window Comparison Table (N=3 per condition)")
+st.subheader(\"Authoritative Dual-Window Comparison Table (N=3 per condition)\")
 st.markdown(
-    "Preserving both the **Full Run [0, 55s]** and **Steady-State Hold [15, 45s]** windows. "
-    "Hold window metrics represent the constant-concurrency interval, not proof of statistical equilibrium."
+    \"Preserving both the **Observed Whole Run** and **Constant-VU Hold [15, 45s]** windows. \"
+    \"Hold window metrics represent a constant-concurrency sampling interval, not proof of statistical equilibrium.\"
 )
 
 summary_rows = []

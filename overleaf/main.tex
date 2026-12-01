@@ -6,6 +6,7 @@
 \input{template-guidance}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{pgfplotstable}
 \pgfplotsset{compat=1.18}
 
 \begin{document}
@@ -30,26 +31,32 @@
 \fi
 
 \cleardoublepage
+\begingroup
+\setstretch{1.15}
 \chapter*{Abstract}
-This dissertation examines the architectural, performance, and operational implications of migrating Spring Boot MVC systems to Java~21 Virtual Threads (Project Loom, JEP~444). Although virtual threads decouple Java threads from OS kernel threads to prevent web-tier pool exhaustion, migration remains bounded by the \emph{Schedulability Fallacy}: user-mode multiplexing does not remove application serialization, downstream resource caps, or native carrier captivity.
+This dissertation examines the architectural, performance, and diagnostic implications of migrating Spring Boot MVC systems to Java~21 Virtual Threads (Project Loom, JEP~444). Although virtual threads decouple Java threads from OS kernel threads to prevent web-tier pool exhaustion, migration remains bounded by serialization and resource limits: user-mode multiplexing does not remove application-level mutual exclusion, downstream connection-pool capacity bounds, or native carrier occupation.
 
-A Spring Boot 3.5.12 MVC testbed was evaluated across 125 physical runs in eight strata, with k6 streams, Java Flight Recorder (JFR) traces, and OS telemetry SHA-256 verified and analyzed under a dual-window steady-state standard. In the tested Java~21 condition, blocking inside \texttt{synchronized} generated 108 qualifying \texttt{jdk.VirtualThreadPinned} events ($\ge 20\text{ ms}$); refactoring to \texttt{ReentrantLock} produced zero qualifying events with similar throughput ($1.956$ vs.\ $1.967\text{ req/s}$, $0.56\%$ delta; $\mu \approx 2.0\text{ req/s}$) and a 20-fold larger between-trial dispersion ($\sigma = 16.34$ vs.\ $0.82\text{ ms}$). Direct JNI POSIX \texttt{nanosleep()} occupied carriers with $\approx 1\%$ process CPU and zero JFR pinning events. Holding JDBC connections across blocking operations empirically validated the Downstream Bottleneck Shift Law ($X_{\text{max}} = K/T_{\text{hold}}$) with zero qualifying pins.
+A Spring Boot 3.5.12 MVC testbed was evaluated across 125 physical runs in eight non-overlapping strata, with 543 k6, Java Flight Recorder (JFR), and OS telemetry artifacts SHA-256 verified locally and analyzed under a dual-window protocol (observed whole-run span versus a 30~s constant-VU hold window). In the tested Java~21.0.8 single-carrier condition (\texttt{parallelism=1}), blocking inside \texttt{synchronized} recorded 108 qualifying \texttt{jdk.VirtualThreadPinned} events ($\ge 20\text{ ms}$) per trial; refactoring to \texttt{ReentrantLock} yielded zero qualifying events ($\ge 20\text{ ms}$) with similar hold-window throughput ($1.956$ vs.\ $1.967\text{ req/s}$, a $0.56\%$ point-estimate difference corresponding to $176$ vs.\ $177$ hold completions; capacity bound $\mu = 1/D = 2.0\text{ req/s}$) and wider between-trial dispersion across three run medians (sample SD $s = 16.34$ vs.\ $0.82\text{ ms}$). Direct JNI POSIX \texttt{nanosleep()} on Java~21.0.8 occupied carriers ($1.97\text{ req/s}$, $1.06\%$ mean process CPU) with zero qualifying JFR pinning events across all 27 JNI-family runs. Within-campaign connection-held runs on Java~21.0.12.1 (Stratum~8, 50~VUs) scaled hold throughput from $3.27$ ($K=1$) to $32.60\text{ req/s}$ ($K=10$) with zero qualifying JFR pins, conforming to Little's operational pool capacity bound ($X \le K / E[T_{\text{lease}}]$).
 
-Synthesizing these findings yields the \emph{Three-Tier Concurrency Taxonomy}, five architectural rules, four refactoring patterns, and a migration decision matrix.\footnote{Codex (GPT-6.2 Sol) assisted with aligning the name of the migration decision matrix; Google Gemini assisted with editorial condensation and English--Hungarian parity calibration.}
+Synthesizing these bounded case-study findings yields a \emph{Three-Tier Concurrency Taxonomy}, five version- and workload-conditional architectural rules, four refactoring patterns, and a migration triage matrix, subject to single-host (Apple M1), closed-loop, and $N=3$ descriptive limits.\footnote{Codex (GPT-6.2 Sol) assisted with aligning the name of the migration decision matrix; Google Gemini assisted with editorial condensation, rhetorical/metric reconciliation, and English--Hungarian parity calibration.}
 
-\bigskip
+\medskip
 \noindent\textbf{Keywords:} Project Loom, Thread Pinning, Carrier Starvation, Java Flight Recorder, Connection Pooling.
+\endgroup
 
 \cleardoublepage
+\begingroup
+\setstretch{1.15}
 \chapter*{Kivonat}
-Jelen diplomamunka a Java~21 virtuális szálak (Project Loom, JEP~444) Spring Boot MVC rendszerekben történő bevezetésének architekturális, teljesítménybeli és üzemeltetési hatásait vizsgálja. Bár a virtuális szálak szétválasztják a Java szálakat az OS platformszálaitól -- megelőzve a webes szálkészlet-kimerülést --, a migrációt továbbra is korlátozza az \emph{Ütemezhetőségi Tévedés}: a felhasználói szintű multiplexelés nem szünteti meg az alkalmazásszintű sorosítást, a háttérerőforrások korlátait vagy a natív hordozófoglalást.
+Jelen diplomamunka a Java~21 virtuális szálak (Project Loom, JEP~444) Spring Boot MVC rendszerekben történő bevezetésének architekturális, teljesítménybeli és diagnosztikai hatásait vizsgálja. Bár a virtuális szálak szétválasztják a Java szálakat az OS platformszálaitól -- mérsékelve a webes szálkészlet-kimerülést --, a migrációt továbbra is korlátozza az alkalmazásszintű sorosítás, a háttér-kapcsolatkészletek kapacitáskorlátja és a natív hordozófoglalás.
 
-Egy Spring Boot 3.5.12 MVC tesztrendszeren 125 fizikai mérést hajtottunk végre nyolc rétegben; a k6 naplókat, a Java Flight Recorder (JFR) nyomkövetéseket és az OS telemetriát SHA-256 ellenőrzéssel és kétablakos egyensúlyi kiértékeléssel vizsgáltuk. A vizsgált Java~21 feltételek között a \texttt{synchronized} blokkolás 108 küszöbérték feletti ($\ge 20\text{ ms}$) \texttt{jdk.VirtualThreadPinned} eseményt okozott; a \texttt{ReentrantLock} nulla küszöbérték feletti esemény mellett hasonló átviteli sebességet ($1.956$ vs.\ $1.967\text{ req/s}$, $0.56\%$-os eltérés; $\mu \approx 2.0\text{ req/s}$) és közel 20-szor nagyobb futások közötti szórást ($\sigma = 16.34$ vs.\ $0.82\text{ ms}$) adott. A közvetlen JNI POSIX \texttt{nanosleep()} $\approx 1\%$-os folyamat-CPU mellett nulla JFR rögzítési eseménnyel foglalta le a hordozószálat. A blokkolás alatti JDBC-kapcsolat-tartás nulla rögzítési esemény mellett igazolta a Lefelé Tolódó Szűk Keresztmetszet Törvényét ($X_{\text{max}} = K/T_{\text{hold}}$).
+Egy Spring Boot 3.5.12 MVC tesztrendszeren 125 fizikai mérést hajtottunk végre nyolc elkülönített rétegben; 543 k6, Java Flight Recorder (JFR) és OS telemetria-állományt SHA-256 ellenőrzéssel és kétablakos (teljes futási tartam vs.\ 30~s-os állandó terhelésű tartási ablak) protokollal értékeltünk ki. A vizsgált Java~21.0.8 egyhordozós beállításban (\texttt{parallelism=1}) a \texttt{synchronized} blokkolás futásonként 108 küszöbérték feletti ($\ge 20\text{ ms}$) \texttt{jdk.VirtualThreadPinned} eseményt rögzített; a \texttt{ReentrantLock} nulla küszöbérték feletti eseményt adott hasonló tartási-ablakos átvitellel ($1.956$ vs.\ $1.967\text{ req/s}$, $0.56\%$-os eltérés, amely 176 vs.\ 177 kérésnek felel meg; elméleti korlát $\mu = 1/D = 2.0\text{ req/s}$) és nagyobb futásmediánok közötti szórással (mintaszórás $s = 16.34$ vs.\ $0.82\text{ ms}$, $N=3$). A közvetlen JNI POSIX \texttt{nanosleep()} Java~21.0.8 alatt $1.06\%$-os átlagos folyamat-CPU és $1.97\text{ req/s}$ mellett nulla küszöbérték feletti JFR rögzítési eseményt eredményezett mind a 27 JNI-mérésben. A kapcsolattartásos réteg (Stratum~8, Java~21.0.12.1, 50~VU) kampányon belüli skálázása nulla küszöbérték feletti JFR esemény mellett $3.27$-ről ($K=1$) $32.60\text{ req/s}$-ra ($K=10$) nőtt a Little-féle kapacitáskorlátnak ($X \le K / E[T_{\text{lease}}]$) megfelelően.
 
-Az eredményekre épül a \emph{Háromszintű Párhuzamossági Taxonómia}, öt architekturális szabály, négy refaktorálási minta és egy migrációs döntési mátrix.\footnote{A migrációs döntési mátrix megnevezésének egységesítésében a Codex (GPT-6.2 Sol), a tömörítésben és a magyar--angol egyezőség ellenőrzésében a Google Gemini segített.}
+Az esettanulmányi eredményekre épül a \emph{Háromszintű Párhuzamossági Taxonómia}, öt verzió- és terhelésfüggő architekturális szabály, négy refaktorálási minta és egy migrációs döntési mátrix, az egygépes (Apple M1), zárt hurkú és $N=3$ leíró korlátok feltüntetésével.\footnote{A migrációs döntési mátrix megnevezésének egységesítésében a Codex (GPT-6.2 Sol), a tömörítésben, a módszertani pontosításban és a magyar--angol egyezőség ellenőrzésében a Google Gemini segített.}
 
-\bigskip
+\medskip
 \noindent\textbf{Kulcsszavak:} Project Loom, Szálrögzítés, Hordozó-kiéheztetés, Java Flight Recorder, Kapcsolatkészlet-méretezés.
+\endgroup
 
 \cleardoublepage
 \hypersetup{pageanchor=true}

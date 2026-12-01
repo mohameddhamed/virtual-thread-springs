@@ -49,4 +49,14 @@ class NativeBlockingTests {
                 .andExpect(status().isOk())
                 .andExpect(content().string("Native no-op completed"));
     }
+
+    @Test
+    void nonPositiveNativeSleepDurationIsRejected() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new NativeBlockingService(0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("demo.native.sleep-millis");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new NativeBlockingService(-10))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("demo.native.sleep-millis");
+    }
 }

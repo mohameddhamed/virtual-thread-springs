@@ -24,7 +24,7 @@ Stage 1.2 was commissioned to establish the exact physical reality of what occur
 ## 2. Investigation 1 (Priority P1) — JNI Nanosleep, Carrier Occupation, Telemetry, and JFR Omission
 
 ### 2.1 The Native C Implementation: True Kernel Sleep vs. Spin-Wait
-Inspection of [`native/native_blocking.c#L1-L24`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/native/native_blocking.c#L1-L24) resolves any doubt regarding what the native code executed:
+Inspection of [`native/native_blocking.c#L1-L24`](../../native/native_blocking.c#L1-L24) resolves any doubt regarding what the native code executed:
 
 ```c
 JNIEXPORT void JNICALL
@@ -49,13 +49,13 @@ Java_com_thesis_virtualthreadsdemo_service_NativeBlockingService_nativeSleep(JNI
 ---
 
 ### 2.2 Telemetry Audit: Resolution of the "100% CPU" Discrepancy
-In [`docs/experiment-audit-triage-reconciliation.md#L149`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/experiment-audit-triage-reconciliation.md#L149), the author stated:
+In [`docs/experiment-audit-triage-reconciliation.md#L149`](../../docs/experiment-audit-triage-reconciliation.md#L149), the author stated:
 > *"Process telemetry CSVs (`results/telemetry-*.csv`) recorded 100% CPU utilization on the carrier thread during `/native` execution."*
 
 To determine the empirical truth, all companion telemetry CSV files for `/native` and `blocking-jni` executions were parsed.
 
 #### How Telemetry Was Sampled:
-In [`run-benchmark.sh#L145-L156`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/run-benchmark.sh#L145-L156):
+In [`run-benchmark.sh#L145-L156`](../../run-benchmark.sh#L145-L156):
 ```bash
 capture_telemetry() {
   while kill -0 "$APP_PID" 2>/dev/null; do
@@ -201,7 +201,7 @@ demo:
 ## 4. Investigation 3 (Priority P1) — OrderService Transaction Boundaries & Connection Acquisition
 
 ### 4.1 Code Inspection of `OrderService.java`
-Inspection of [`src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L36-L49`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L36-L49):
+Inspection of [`src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L36-L49`](../../src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L36-L49):
 
 ```java
     public List<Map<String, Object>> getOrders() {
@@ -256,7 +256,7 @@ Inspection of [`src/main/java/com/thesis/virtualthreadsdemo/service/OrderService
 ## 5. Investigation 4 (Priority P2) — Container PostgreSQL Trial Instrumentation & JFR Absence
 
 ### 5.1 Dockerfile and Compose Configuration
-Inspection of [`Dockerfile#L14-L18`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/Dockerfile#L14-L18):
+Inspection of [`Dockerfile#L14-L18`](../../Dockerfile#L14-L18):
 ```dockerfile
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
@@ -264,7 +264,7 @@ COPY --from=builder /app/target/virtual-threads-demo-*.jar app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
-Inspection of [`docker-compose.yml#L1-L30`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docker-compose.yml#L1-L30):
+Inspection of [`docker-compose.yml#L1-L30`](../../docker-compose.yml#L1-L30):
 * No JVM flight recorder arguments were supplied to the container entrypoint (e.g. no `-XX:StartFlightRecording=...` in `ENTRYPOINT` or `JAVA_TOOL_OPTIONS`).
 * No volume mount existed to extract `.jfr` recordings from the container filesystem back to the host `results/jfr/` directory.
 * The 6 Docker PostgreSQL benchmark runs (`docker-pg-orders-pool{1,10}-trial{1,2,3}.json`) were triggered via external k6 invocations directly against `localhost:8080`, bypassing `run-benchmark.sh`.

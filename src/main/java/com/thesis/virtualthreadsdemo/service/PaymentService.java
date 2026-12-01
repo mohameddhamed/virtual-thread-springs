@@ -97,7 +97,7 @@ public class PaymentService {
         return "Payment processed for order: " + orderId;
     }
 
-    private void simulatePaymentCall() {
+    protected void simulatePaymentCall() {
         try {
             Thread.sleep(500);
         } catch (InterruptedException e) {

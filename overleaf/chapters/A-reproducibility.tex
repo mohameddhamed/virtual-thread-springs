@@ -4,9 +4,7 @@
 \section[Reproduction Overview and Open-Science Package]{Reproduction Overview and\\ Open-Science Package}
 \label{sec:repro-overview}
 
-In accordance with open-science standards and ELTE Faculty of Informatics thesis requirements, the complete empirical corpus supporting this dissertation has been frozen, audited, and cataloged within the repository under \texttt{docs/evidence-freeze/} and \texttt{results/}. The package encompasses 543 cataloged physical disk files totaling $1\,049.11\text{ MB}$ ($\approx 1.05\text{ GB}$), including raw k6 JSON lines streams, binary Java Flight Recorder (JFR) event files, process telemetry CSV logs, and execution manifests.
-
-Table~\ref{tab:reproduction} presents the complete Reproduction and Independent-Check Manifest, providing exact values, file references, and deterministic portable commands to independently check all representative findings.
+In accordance with open-science standards and ELTE Faculty of Informatics guidelines, the empirical corpus supporting this dissertation is cataloged under \texttt{docs/\allowbreak evidence-freeze/} and \texttt{results/}, covering 543 physical files totaling $1\,049.11\text{ MB}$ ($\approx 1.05\text{ GB}$) with SHA-256 digests in \texttt{results/\allowbreak SHA256SUMS}. The public source code, test suites, reproduction scripts, and documentation supplement are archived at \url{https://github.com/mohameddhamed/virtual-thread-springs}. Source-only Git exports omit 466 gitignored raw k6/JFR/telemetry files, which are distributed in \texttt{virtual-threads-\allowbreak raw-evidence.\allowbreak tar.gz} and verified by \texttt{scripts/\allowbreak fetch\_\allowbreak raw\_\allowbreak evidence.sh}; a redacted public/reviewer scientific bundle excluding administrative and signed documents is generated via \texttt{scripts/\allowbreak build\_\allowbreak reviewer\_\allowbreak bundle.py}. Table~\ref{tab:reproduction} lists the exact verification commands and expected outputs.
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.48\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
   \caption{Reproduction and independent-check manifest.}\label{tab:reproduction}\\
@@ -20,21 +18,23 @@ Table~\ref{tab:reproduction} presents the complete Reproduction and Independent-
   \endhead
   \bottomrule
   \endfoot
-  Frozen Revision & Git commit hashes \texttt{1ccb617b6beecb25}\discretionary{}{}{}\texttt{0e534d758d4f0eb1ea67e2d2} and \texttt{5f9936c} (plus \texttt{a9bd454} and \texttt{a3e70fd} in later campaigns); frozen directory \path{docs/evidence-freeze/}. & Commit hashes recorded across 120 JSON execution manifests (121 manifest files including template). \\
+  Frozen Revisions & Git commit hashes \texttt{5f9936c}, \texttt{1ccb617}, \texttt{a9bd454}, and \texttt{a3e70fd} recorded across campaign manifests; freeze dir \path{docs/evidence-freeze/}. & 120 execution manifests (+1 schema template = 121 JSON files; 118 rows in \path{run-family-matrix.csv} + 2 aborted zero-data attempts). \\
   \addlinespace
-  Environment & Hardware: Apple M1 (8 cores: 4P+4E), 8~GB RAM. OS: macOS Darwin 25.2.0 (arm64). Runtime: OpenJDK 21.0.8, OpenJDK 24.0.2, Maven 3.9, k6 v1.7.1, Spring Boot 3.5.12. & See \path{run-family-matrix.csv} for campaign versions. The November held-pool runs used JDK 21.0.12.1, k6 2.3.0 and Darwin 27. \\
+  Manifest Provenance & Source-to-binary hashes (\texttt{application\_jar\_sha256}) logged without archiving compiled JAR binaries; \texttt{20261008-143952} (\texttt{5f9936c}) and Stratum~8 (\texttt{a3e70fd}, sequential $K=1$ then $K=10$ via \texttt{-{}-no-build} before commit \texttt{0640be3}) built from local workspace sources. & Re-executable from Git checkout + \texttt{scripts/}; 4 historical non-admitted JFRs (Strata~4/6/7) are zero-byte and flagged \texttt{empty\_\allowbreak or\_\allowbreak unreadable}. \\
   \addlinespace
-  Inputs & 543 cataloged physical disk files ($\approx 1.05$~GB) partitioned across 8 strata, with cryptographic SHA-256 digests in \path{results/SHA256SUMS}. & 100\% checksum match verified across all 543 raw evidence and telemetry files. \\
+  Environment & Apple M1 (8 cores: 4P+4E), 8~GB RAM; macOS Darwin 25.2.0, OpenJDK 21.0.8 / 24.0.2, Maven 3.9, k6 v1.7.1 (Strata 1--7); Darwin 27.0.0, JDK 21.0.12.1, k6 v2.3.0 (Stratum 8). & See \path{docs/evidence-freeze/run-family-matrix.csv} for exact per-campaign builds. \\
   \addlinespace
-  Automated Tests & \texttt{./mvnw test} (or \texttt{mvn test}) & 9 Java tests passed, 0 failures, 0 errors, BUILD SUCCESS (verifies all lock modes, JNI, JDBC). \\
+  Raw Evidence Archive & Place \texttt{virtual-threads-raw-evidence.tar.gz} at repo root and run \path{scripts/fetch_raw_evidence.sh} & Unpacks and verifies all 543 files against \path{results/SHA256SUMS} (0 mismatches). \\
   \addlinespace
-  Evidence Audit & \texttt{python3 scripts/}\allowbreak \texttt{validate\_}\discretionary{}{}{}\texttt{normalized\_}\discretionary{}{}{}\texttt{evidence.py} & 76 normalized records and 226 admitted raw files verified (100\% SHA-256 match); full 543-file corpus checked by \path{scripts/fetch_raw_evidence.sh} against \path{results/SHA256SUMS}. \\
+  Automated Tests & \texttt{./mvnw test} and \texttt{pytest} & 13 Java JUnit tests (concurrency, invalid-mode, cleanup, JNI) and 65 Python tests pass. \\
   \addlinespace
-  Metric Recalculation & \texttt{python3 scripts/}\allowbreak \texttt{recalculate\_}\discretionary{}{}{}\texttt{metrics.py}\allowbreak \texttt{-{}-verify-reconciliation} & Parses 150,000+ k6 JSON lines; reconciles steady-state vs.\ whole-run delta ($0.2478\%$ with observed elapsed time and $0.7645\%$ with the nominal 55-second sensitivity check). \\
+  Evidence Audit & \texttt{python3 scripts/}\allowbreak \texttt{validate\_}\discretionary{}{}{}\texttt{normalized\_}\discretionary{}{}{}\texttt{evidence.py} & 76 normalized records and 226 admitted raw files verified (100\% SHA-256 match). \\
   \addlinespace
-  TDK Evaluation Audit & \texttt{python3} \path{ELTE_IK_TDK_50_Point_Audit_Universal/}\allowbreak\path{elte-ik-tdk-50-point-audit/}\allowbreak\path{scripts/score_tdk.py} \path{docs/evidence-freeze/review-tdk-50point.json} & Verifies 50/50 baseline ledger aligned with the final \LaTeX{} thesis and evidence freeze. \\
+  Metric \& Figure Pipeline & \texttt{python3 scripts/}\allowbreak \texttt{recalculate\_}\discretionary{}{}{}\texttt{metrics.py}\allowbreak \texttt{-{}-verify-reconciliation}; \path{scripts/analyze_persistence_results.py}; \path{scripts/generate_thesis_figure_data.py} & Reconciles observed-span ($0.2478\%$) vs.\ nominal 55~s ($0.7645\%$) deltas, unifies nearest-rank \texttt{http\_req\_duration} quantiles (Stratum~8 Pool~1 $p50 = 14\,898.6\text{ ms}$), and emits \path{ch6-strata-data.tex}. \\
   \addlinespace
-  Known Limits & In-process single-carrier constraint (\texttt{parallelism=1}); closed-loop 10/50 VUs; $N=3$ process repetitions reported as descriptive bounds. & Multi-carrier baseline documented in Stratum 5; inferential ANOVA excluded. \\
+  Redacted Bundle & \texttt{python3 scripts/}\allowbreak \texttt{build\_}\discretionary{}{}{}\texttt{reviewer\_}\discretionary{}{}{}\texttt{bundle.py} & Produces clean scientific ZIP excluding administrative PDFs/PII and raw-evidence tarball. \\
+  \addlinespace
+  Literature Archive & \path{docs/evidence-freeze/annotated-literature-inventory.md} & Preserves the 36-row domain table, dated search note, and 51-entry primary crosswalk. \\
+  \addlinespace
+  Known Limits & Single-carrier \texttt{parallelism=1}; closed-loop 10/50~VUs; $N=3$ descriptive bounds; non-matched Stratum~7/8 campaigns. & 8-carrier Stratum~5 reported separately; inferential ANOVA excluded. \\
 \end{longtable}
-
-\paragraph{Raw evidence delivery.} Place \texttt{virtual-threads-raw-evidence.tar.gz} beside the repository's \texttt{README.md} and run \path{scripts/fetch_raw_evidence.sh}. The script verifies the extracted payload against \path{results/SHA256SUMS}. The archive is distributed separately from the source checkout. The complete 36-row annotated literature inventory previously archived in Appendix~A is preserved in \path{docs/evidence-freeze/annotated-literature-inventory.md}.\footnote{Codex (GPT-6.2 Sol) originally moved the literature inventory to Appendix~A; Google Gemini archived it as a supplementary repository document after integrating all works into Chapters~\ref{ch:related-work} and~\ref{ch:background}.}

@@ -4,7 +4,7 @@
 \section{Explicit Answers to the Research Questions}
 \label{sec:rq-closure}
 
-Synthesizing the empirical observations across all 125 physical trials and analytical derivations, this section formally closes the two research questions. Table~\ref{tab:rq-closure} details the Research Question Closure Ledger.
+Synthesizing the observations across the 125-run corpus (within the availability, single-host, and descriptive bounds detailed in Section~\ref{sec:master-validity}), Table~\ref{tab:rq-closure} summarizes the evidence-bounded answers to RQ1 and RQ2.
 
 \begin{table}[htbp]
   \centering
@@ -15,18 +15,18 @@ Synthesizing the empirical observations across all 125 physical trials and analy
     \toprule
     \textbf{RQ} & \textbf{Evidence-Backed Answer} & \textbf{Strength \& Uncertainty} & \textbf{Limit or Condition} & \textbf{Link} \\
     \midrule
-    RQ1 & In Java 21, \texttt{synchronized} blocks enclosing blocking I/O pin virtual threads to carriers (108 JFR events), starving the scheduler under single-carrier constraint. Replacing \texttt{synchronized} with \texttt{ReentrantLock} eliminates qualifying pinning events (0 JFR events $\ge 20\text{ ms}$), but yielded similar hold-window throughput ($1.956$ vs.\ $1.967\text{ req/s}$, $0.56\%$ delta) because Amdahl's Law enforces a service ceiling ($\mu = 1/D = 2.0\text{ req/s}$). The sample standard deviation across three trial medians per condition was 19.8 times as large with \texttt{ReentrantLock} ($\sigma = 16.34\text{ ms}$ vs.\ $0.82\text{ ms}$). Java~24 (JEP~491) unpins monitors (0 events $\ge 20\text{ ms}$) while throughput remains bounded. & High internal validity; verified across 12 primary trials and JDK 24 boundary trials. Dispersion based on $N=3$ descriptive process repetitions. & Bounded to single-carrier scheduler isolation; does not evaluate open-loop Poisson traffic. & C1 \\
+    RQ1 & In Java~21.0.8, \texttt{synchronized} blocks enclosing 500~ms blocking sleep triggered 108 qualifying JFR events ($\ge 20\text{ ms}$), saturating the single-carrier pool. Replacing \texttt{synchronized} with \texttt{ReentrantLock} yielded 0 qualifying JFR events ($\ge 20\text{ ms}$), yet produced similar hold-window throughput ($1.956$ vs.\ $1.967\text{ req/s}$; $176$ vs.\ $177$ hold completions) because mutual exclusion enforces a single-server bound ($\mu = 1/D = 2.0\text{ req/s}$). Sample SD across three trial medians was $19.8\times$ larger with \texttt{ReentrantLock} ($s = 16.34$ vs.\ $0.82\text{ ms}$). OpenJDK~24.0.2 (JEP~491) also showed 0 qualifying events while remaining throughput-bounded. & High internal validity on single-carrier runs; descriptive dispersion from $N=3$ process medians (not request-tail or acquisition trace). & Single-carrier scheduler isolation; closed-loop 10~VU workload; zero JFR pins $\ge 20\text{ ms}$ does not trace sub-20\,ms events. & C1 \\
     \addlinespace
-    RQ2 & Four primary architectural risks must be assessed before enabling Virtual Threads:
-    (1) \textbf{Foreign JNI Syscalls:} Blocking POSIX \texttt{nanosleep()} holds carriers captive during the native call (approximately $1\%$ CPU) with zero JFR pinning alerts.
-    (2) \textbf{Persistence Queue Shift:} The held-connection runs recorded zero qualifying pin events. Throughput was bounded by pool size ($X_{\text{max}} = K / T_{\text{hold}}$), with pending checkouts measured in HikariCP.
-    (3) \textbf{Context Scaling:} Millions of virtual threads retaining state in \texttt{ThreadLocal} create $O(N)$ heap bloat (analytical projection).
-    (4) \textbf{Diagnostic Blind Spots:} JFR filters pins $<20\text{ ms}$, while \texttt{ThreadMXBean} omits virtual threads entirely. & Empirical discovery verified across 27 JNI trials, 6 Stratum 8 trials, and low-level HotSpot C++ source audit. & Specific to evaluated Spring Boot and HikariCP configurations; heap growth is an analytical projection. & C2, C3, C4 \\
+    RQ2 & Four architectural boundaries require evaluation before migration:
+    (1)~\textbf{Foreign JNI Syscalls:} Blocking POSIX \texttt{nanosleep()} holds the calling carrier during native execution ($1.97\text{ req/s}$, $1.06\%$ Java~21 process CPU) with 0 qualifying JFR pins.
+    (2)~\textbf{Persistence Queue Shift:} Stratum~8 held-connection runs recorded 0 qualifying JFR pins while scaling $3.27$ ($K=1$) to $32.60\text{ req/s}$ ($K=10$) within $X \le K / E[T_{\text{lease}}]$.
+    (3)~\textbf{Context Scaling:} High virtual-thread counts retaining \texttt{ThreadLocal} state imply $O(N)$ heap growth (analytical projection).
+    (4)~\textbf{Diagnostic Blind Spots:} JFR filters pins $<20\text{ ms}$, \path{profile.jfc} omits mount/unmount events, and \texttt{ThreadMXBean} omits virtual threads. & Observed across 27 JNI trials, 6 Stratum~8 trials, and OpenJDK \texttt{jdk-21.0.8-ga} source inspection; unmeasured kernel/heap traces bounded. & Specific to tested Spring Boot / H2 / HikariCP configs; historical Stratum~7 unheld runs are non-matched context; \texttt{ThreadLocal} bloat is analytical. & C2, C3, C4 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-Table~\ref{tab:symptom-disambiguation} synthesizes the empirical symptom-to-mechanism diagnostics derived from Chapters~\ref{ch:results} and~\ref{ch:methodology}, separating true architectural bottlenecks from common misattributions.
+Table~\ref{tab:symptom-disambiguation} synthesizes the symptom-to-mechanism diagnostics derived from Chapters~\ref{ch:results} and~\ref{ch:methodology}, separating true bottlenecks from common misattributions.
 
 \begin{table}[htbp]
   \centering
@@ -35,74 +35,74 @@ Table~\ref{tab:symptom-disambiguation} synthesizes the empirical symptom-to-mech
   \label{tab:symptom-disambiguation}
   \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
     \toprule
-    \textbf{Observed Symptom} & \textbf{Naive Hypothesis} & \textbf{True Underlying Mechanism} & \textbf{Evidentiary Requirement} \\
+    \textbf{Observed Symptom} & \textbf{Naive Hypothesis} & \textbf{Underlying Mechanism} & \textbf{Evidentiary Indicator} \\
     \midrule
-    Throughput plateau at $\approx 2\text{ req/s}$ & Virtual threads fail to unmount due to monitor pinning & \textbf{Domain Serialization:} Critical section ($500\text{ ms}$) caps service rate to $\mu = 1/D = 2.0\text{ req/s}$ via Amdahl's Law. & Similar hold throughput ($1.956$ vs.\ $1.967\text{ req/s}$) when pinning drops to 0 via \texttt{ReentrantLock}. \\
+    Throughput plateau near $2\text{ req/s}$ & Virtual threads still pin after lock refactor & \textbf{Domain Serialization:} Serialized critical section ($500\text{ ms}$) bounds single-server rate to $\mu = 1/D = 2.0\text{ req/s}$. & Similar hold throughput ($1.956$ vs.\ $1.967\text{ req/s}$) when qualifying JFR pins drop to 0. \\
     \addlinespace
-    Median latency inflation ($R \approx 5.0\text{ s}$) & Scheduler inefficiency or context-switching storm & \textbf{Closed-Loop Saturation:} 10 Virtual Users (VUs) with $Z = 100\text{ ms}$ think time: Little's Law gives $R = N/X - Z \approx 4.985\text{ s}$. & Analytical convergence between Little's Law and k6 steady-state response distribution. \\
+    Median latency near $5.0\text{ s}$ & Scheduler thrashing or context-switch storm & \textbf{Closed-Loop Saturation:} 10~VUs with $Z = 100\text{ ms}$ think time: Little's Law yields $E[R] = N/X - Z \approx 4.985\text{ s}$. & Agreement between Little's expected cycle time and k6 hold-window medians. \\
     \addlinespace
-    Throughput collapse with zero JFR pinning events & Virtual threads unmounting cleanly; network I/O fault & \textbf{Silent JNI Carrier Captivity:} POSIX \texttt{nanosleep()} holds carrier in \texttt{\_thread\_in\_native}; HotSpot yield bypassed. & k6 throughput drops to $1.97\text{ req/s}$ while JFR pinning count is 0. \\
+    Throughput drop with 0 qualifying JFR pins & Virtual threads unmounted; external network fault & \textbf{Silent JNI Carrier Occupation:} POSIX \texttt{nanosleep()} runs in \texttt{\_thread\_in\_native}; HotSpot yield hooks bypassed. & k6 hold throughput drops to $1.97\text{ req/s}$ while active JFR records 0 pins ($\ge 20\text{ ms}$). \\
     \addlinespace
-    Carrier starvation with process CPU $\approx 1\%$ & Carrier threads in 100\% busy-spin loop & \textbf{Kernel Wait Suspension:} Native POSIX sleep places thread in Darwin/Mach wait state without burning CPU. & Process telemetry showing steady-state CPU of approximately $1\%$. \\
+    Carrier starvation with process CPU $\approx 1\%$ & Carrier threads in 100\% busy-spin loop & \textbf{Non-Spinning Native Wait:} Native POSIX sleep suspends calling carrier without CPU spinning. & Process CPU averages $1.06\%$ alongside native C \texttt{nanosleep()} source. \\
     \addlinespace
-    Connection pool starvation without pinning & Virtual threads eliminate pool sizing limits & \textbf{Downstream Bottleneck Shift:} Clean unmounting (0 JFR events), but throughput capped by pool ($X_{\text{max}} = K / T_{\text{hold}}$). & HikariCP telemetry ($1.0/1$ active, 49 queued VUs) and scaling ($3.27$ to $32.60\text{ req/s}$) with 0 pins. \\
+    Pool queue saturation without JFR pins & Virtual threads remove pool sizing limits & \textbf{Downstream Bottleneck Shift:} Throughput bounded by Little's pool capacity ($X \le K / E[T_{\text{lease}}]$). & HikariCP telemetry ($1.0/1$ active, 49 pending) and within-campaign scaling ($3.27$ to $32.60\text{ req/s}$). \\
     \addlinespace
-    Tail latency dispersion in refactored locks & \texttt{ReentrantLock} is slower than intrinsic monitor & \textbf{AQS NonfairSync Barging:} Default non-fair lock permits arriving threads to bypass queue, inflating variance. & Between-trial SD ($\sigma = 16.34\text{ ms}$ for \texttt{ReentrantLock} vs.\ $0.82\text{ ms}$ for \texttt{synchronized}). \\
+    Wider median spread across trials & \texttt{ReentrantLock} inherently slower than monitor & \textbf{Non-Fair Lock Scheduling:} Default \texttt{NonfairSync} permits CAS barging (intrinsic monitors are also non-fair). & Descriptive sample SD across $N=3$ trial medians ($s = 16.34$ vs.\ $0.82\text{ ms}$; causal order untraced). \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\section[The Three-Tier Concurrency Taxonomy]{Theoretical Foundations:\\ The Three-Tier Concurrency Taxonomy}
+\section[The Three-Tier Concurrency Taxonomy]{Conceptual Synthesis:\\ The Three-Tier Concurrency Taxonomy}
 \label{sec:three-tier-taxonomy}
 
-To provide a sound conceptual framework for virtualized runtime concurrency, this dissertation establishes the \textbf{Three-Tier Concurrency Taxonomy}:
+To organize concurrency constraints when adopting virtual threads, this dissertation synthesizes a \textbf{Three-Tier Concurrency Taxonomy}:
 
 \begin{enumerate}
   \item \textbf{Tier 1: Runtime Schedulability (Project Loom / Carrier Multiplexing):}
     \begin{itemize}
-      \item \emph{Governing Principle:} $M:N$ user-mode thread multiplexing managed by OpenJDK HotSpot's \texttt{ForkJoinPool}.
-      \item \emph{Architectural Problem Solved:} Eliminates OS-level platform thread memory overhead ($1\,024\text{ KB}$ stack reservation) and web container thread-pool exhaustion.
-      \item \emph{Runtime Vulnerabilities:} Monitor pinning in Java 21 LTS (JEP 444~\cite{JEP444}) and silent foreign-function carrier captivity (JNI).
+      \item \emph{Governing Mechanism:} $M:N$ user-mode thread multiplexing managed by OpenJDK HotSpot's \texttt{ForkJoinPool}.
+      \item \emph{Architectural Effect:} Reduces per-request stack memory overhead compared to 1:1 platform threads and prevents web-container thread-pool exhaustion on cooperative I/O.
+      \item \emph{Runtime Boundaries:} Monitor pinning in Java~21 LTS (JEP~444~\cite{JEP444}) and native-frame carrier occupation (JNI/FFM).
     \end{itemize}
-  \item \textbf{Tier 2: Domain Synchronization (Software Architecture / Mutual Exclusion):}
+  \item \textbf{Tier 2: Domain Synchronization (Application Mutual Exclusion):}
     \begin{itemize}
-      \item \emph{Governing Principle:} Amdahl's Law~\cite{Amdahl1967} and Bernstein's Conditions.
-      \item \emph{Architectural Problem Solved:} Guarantees shared-state transactional integrity and sequential consistency.
-      \item \emph{Fundamental Invariant:} Unpinning carrier threads \textbf{cannot unserialize} an application critical section. If service time is dominated by a serial duration $D$, maximum system service rate is immutable: $\mu = 1/D$.
+      \item \emph{Governing Principle:} Single-server queueing capacity ($\mu = 1/D$)~\cite{Kleinrock1975} alongside Amdahl's parallel speedup limit~\cite{Amdahl1967}.
+      \item \emph{Architectural Effect:} Preserves shared-state invariants and sequential consistency.
+      \item \emph{Capacity Bound:} Unpinning carriers \textbf{cannot unserialize} a contended critical section; maximum throughput per lock remains bounded by $\mu = 1/D$.
     \end{itemize}
-  \item \textbf{Tier 3: Backend Capacity (Infrastructure / Finite Resources):}
+  \item \textbf{Tier 3: Backend Capacity (Downstream Finite Resources):}
     \begin{itemize}
-      \item \emph{Governing Principle:} Little's Law~\cite{Little1961} and the Universal Scalability Law.
-      \item \emph{Architectural Problem Solved:} Preserves downstream physical hardware capacity (relational database CPU, I/O, locks, and connection pools).
-      \item \emph{Architectural Risk:} Multiplying application-tier thread concurrency without downstream admission control shifts queue accumulation into connection pool checkout queues ($X_{\text{max}} = K / T_{\text{hold}}$).
+      \item \emph{Governing Principle:} Little's Law ($L = X W \implies X \le K / E[T_{\text{lease}}]$)~\cite{Little1961}.
+      \item \emph{Architectural Effect:} Protects finite database CPU, I/O, and connection slots.
+      \item \emph{Architectural Risk:} Expanding web-tier virtual-thread concurrency without downstream admission control shifts queue accumulation into connection pool checkouts.
     \end{itemize}
 \end{enumerate}
 
 \section{Engineering Migration Framework}
 \label{sec:migration-framework}
 
-Translating these findings into industrial engineering practice yields a migration framework comprising five mandatory architectural rules, four correctness-preserving refactoring patterns, and a migration decision matrix.
+Translating these bounded case-study findings into engineering practice yields five conditional architectural rules, four refactoring patterns, and a workload-scoped triage matrix.
 
-\subsection{The Five Core Architectural Migration Rules}
+\subsection{Five Conditional Architectural Migration Rules}
 \begin{enumerate}
-  \item \textbf{Rule 1: The Mutex Refactoring Rule (\texttt{CLM-MIG-01}).} Enclosing blocking operations within \texttt{synchronized} blocks must be refactored to \texttt{ReentrantLock} in Java 21 to prevent carrier pinning. However, engineering teams must not expect throughput improvements if the critical section is serialized; unpinning restores carrier availability for unrelated requests, but cannot accelerate contended execution paths.
-  \item \textbf{Rule 2: The Native JNI Isolation Rule (\texttt{CLM-MIG-02}).} Blocking foreign function downcalls (JNI / POSIX syscalls) must never execute directly on virtual threads. They must be offloaded to dedicated, bounded platform thread pools.
-  \item \textbf{Rule 3: The Connection Pool Sizing Fallacy (\texttt{CLM-MIG-03}).} Database connection pools must \textbf{never} be inflated to match virtual thread concurrency. Connection pools must be sized strictly to database engine core capacity. Concurrency bounding must be implemented via application-level semaphores, and connection holding time ($T_{\text{hold}}$) must be minimized.
-  \item \textbf{Rule 4: The Production Observability Rule (\texttt{CLM-MIG-04}).} Production telemetry must not rely on legacy \texttt{ThreadMXBean} metrics. Teams must deploy continuous JFR profiling with tuned thresholds (\texttt{threshold=10ms} or \texttt{0ms}), monitor HikariCP active/pending connections, and track host OS thread states.
-  \item \textbf{Rule 5: \texttt{ThreadLocal} Memory Hygiene (\texttt{CLM-RQ2-07}).} Static \texttt{ThreadLocal} variables must enforce deterministic cleanup inside \texttt{finally} blocks immediately after request processing to prevent $O(N)$ heap inflation. Applications targeting Java 25 should migrate to Scoped Values (JEP 506~\cite{JEP506}).
+  \item \textbf{Rule 1: Mutex Refactoring (\texttt{CLM-MIG-01}).} On Java~21 LTS, \texttt{synchronized} blocks enclosing blocking I/O or long waits should be refactored to \texttt{ReentrantLock} where carrier availability for unrelated workloads is at risk (noting JEP~491 resolves monitor pinning from JDK~24 onward). Teams must not expect higher throughput on the serialized path itself when mutual exclusion dominates service time.
+  \item \textbf{Rule 2: Native JNI Isolation (\texttt{CLM-MIG-02}).} Blocking foreign function downcalls (JNI / POSIX syscalls) should be offloaded to dedicated, bounded platform-thread bulkheads when blocking frequency or duration threatens carrier parallelism.
+  \item \textbf{Rule 3: Connection Pool Sizing (\texttt{CLM-MIG-03}).} Database connection pools should not be inflated proportionally to virtual-thread concurrency; size pools to database capacity, minimize connection holding duration ($T_{\text{lease}}$), and enforce upstream admission bounds (semaphores or acquisition timeouts).
+  \item \textbf{Rule 4: Virtual-Thread Observability (\texttt{CLM-MIG-04}).} Because legacy \texttt{ThreadMXBean} omits virtual threads and default JFR discards pins $<20\text{ ms}$, teams should pair continuous JFR profiling (e.g., tighter staging thresholds like \texttt{10ms} or \texttt{0ms}) with HikariCP queue telemetry and OS process/thread monitoring.
+  \item \textbf{Rule 5: \texttt{ThreadLocal} Context Hygiene (\texttt{CLM-RQ2-07}).} Where \texttt{ThreadLocal} is retained, enforce deterministic \texttt{remove()} cleanup in \texttt{finally} blocks to avoid $O(N)$ retention under high virtual-thread counts, or adopt Scoped Values (JEP~506~\cite{JEP506}) on Java~25+.
 \end{enumerate}
 
 \subsection{Correctness-Preserving Refactoring Patterns}
 
-\paragraph{Pattern 1: Safe Mutex Refactoring (Eliminating Monitor Pinning).}
-To resolve Java 21 monitor pinning without altering synchronization semantics:
+\paragraph{Pattern 1: Safe Mutex Refactoring (Avoiding Java 21 Monitor Pinning).}
+To eliminate Java~21 monitor pinning while preserving mutual exclusion:
 \begin{verbatim}
 // BEFORE: Pinned in Java 21
 public synchronized void executeTransaction() {
     blockingCall();
 }
 
-// AFTER: Unpins cleanly via AQS
+// AFTER: Parks via AQS (unmounts when no native frame held)
 private final ReentrantLock lock = new ReentrantLock();
 
 public void executeTransaction() {
@@ -114,10 +114,10 @@ public void executeTransaction() {
     }
 }
 \end{verbatim}
-\textit{Architectural Caveat:} Refactoring \texttt{synchronized(this)} to an internal \texttt{private final ReentrantLock} alters instance monitor semantics. Engineering teams must confirm that external callers do not rely on coordinating via monitor synchronization directly on the service instance.
+\textit{Architectural Caveat:} Refactoring \texttt{synchronized(this)} to an internal \texttt{private final ReentrantLock} alters instance-monitor identity; confirm external callers do not synchronize on the service instance itself, and evaluate tail-latency contracts on target JDK/workload.
 
 \paragraph{Pattern 2: Bounded Bulkhead with Explicit Rejection.}
-To isolate unmanaged native syscalls from the virtual thread carrier pool without unbounded queue accumulation:
+To isolate blocking native syscalls from the virtual-thread carrier pool without unbounded queue growth (illustrative pattern; verify queue/pool bounds via load testing):
 \begin{verbatim}
 @Service
 public class NativeIsolationService {
@@ -145,28 +145,28 @@ public class NativeIsolationService {
 \end{verbatim}
 
 \paragraph{Pattern 3: Minimizing Relational Connection Holding.}
-To prevent shifting queues into HikariCP, connection checkout must be delayed until strictly necessary:
+To avoid shifting upstream concurrency into HikariCP wait queues, acquire JDBC connections only around actual SQL work:
 \begin{verbatim}
 // ANTI-PATTERN: Holding connection across independent blocking I/O
 @Transactional
 public void processOrder() {
-    externalHttpValidation(); // Connection held for 300 ms!
+    externalHttpValidation(); // Connection held across external wait
     orderRepository.save(order);
 }
 
-// CORRECT: Isolate connection lease strictly to database execution
+// RECOMMENDED: Scope connection lease strictly to SQL work
 public void processOrder() {
     externalHttpValidation(); // Zero database connections leased
     transactionTemplate.execute(status -> {
-        return orderRepository.save(order); // Connection leased < 1 ms
+        return orderRepository.save(order); // Short DB transaction
     });
 }
 \end{verbatim}
 
 \paragraph{Pattern 4: Request Context Isolation and ThreadLocal Hygiene.}
-To avoid memory accumulation and cross-task context leakage when thousands of virtual threads are spawned:
+To prevent cross-task context leakage or heap retention across ephemeral virtual threads:
 \begin{verbatim}
-// CORRECT: Prefer ScopedValue (Java 21+) or strictly clean ThreadLocal
+// RECOMMENDED: ScopedValue (JDK 25+) or deterministic finally cleanup
 public class RequestContextFilter implements Filter {
     private static final ThreadLocal<RequestContext> CONTEXT =
         new ThreadLocal<>();
@@ -179,32 +179,32 @@ public class RequestContextFilter implements Filter {
             CONTEXT.set(new RequestContext(req));
             chain.doFilter(req, res);
         } finally {
-            CONTEXT.remove(); // Mandatory cleanup prevents retention
+            CONTEXT.remove(); // Deterministic cleanup prevents retention
         }
     }
 }
 \end{verbatim}
 
 \subsection{Migration Decision Matrix}
-Table~\ref{tab:migration-decision} summarizes the architectural triage rules for determining virtual thread eligibility.
+Table~\ref{tab:migration-decision} summarizes conditional triage guidance scoped to JDK version, workload type, and load-test validation.
 
 \begin{table}[htbp]
   \centering
-  \caption{Architectural migration triage and action matrix.}
+  \caption{Conditional architectural migration triage and action matrix.}
   \label{tab:migration-decision}
   \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Workload / Boundary} & \textbf{Loom Compatibility} & \textbf{Mandatory Engineering Action} \\
+    \textbf{Workload / Boundary} & \textbf{Loom Compatibility} & \textbf{Recommended Conditional Action} \\
     \midrule
-    Non-blocking / Stateless I/O & Fully Compatible & Enable \texttt{spring.threads.}\allowbreak \texttt{virtual.enabled: true}; immediate scalability benefit. \\
+    Cooperative I/O (Unserialized) & High Potential Benefit & Enable \texttt{spring.threads.}\allowbreak \texttt{virtual.enabled: true}; validate throughput and tail latency via staging load tests. \\
     \addlinespace
-    Synchronized Mutex Blocks & Hazardous in Java 21 & Refactor to \texttt{ReentrantLock} (Pattern 1); evaluate tail-latency SLAs for AQS barging. \\
+    Synchronized Mutex Blocks & Hazardous on Java~21 & Refactor to \texttt{ReentrantLock} (Pattern~1) on Java~21 if pinning impacts other endpoints; evaluate JEP~491 if targeting JDK~24+. \\
     \addlinespace
-    JNI / Foreign C Syscalls & Critical Starvation Risk & Offload syscalls to dedicated platform thread pool (Pattern 2). \\
+    JNI / Foreign C Syscalls & Carrier Occupation Risk & Isolate long/frequent native blocking calls onto a bounded platform pool (Pattern~2). \\
     \addlinespace
-    Relational JDBC Persistence & Compatible with Isolation & Verify \texttt{pgjdbc >= 42.6.0}; do not inflate connection pool; minimize hold time (Pattern 3). \\
+    Relational JDBC Persistence & Compatible with Bounds & Verify driver safety (\texttt{pgjdbc >= 42.6.0}); size pool to DB capacity; minimize $T_{\text{lease}}$ (Pattern~3). \\
     \addlinespace
-    ThreadLocal Context Caching & Severe Memory Risk & Enforce \texttt{remove()} in \texttt{finally}; prepare migration to Scoped Values. \\
+    ThreadLocal Context Caching & Heap Retention Risk & Enforce \texttt{remove()} in \texttt{finally}; migrate toward Scoped Values (JEP~506) on JDK~25+. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -212,43 +212,42 @@ Table~\ref{tab:migration-decision} summarizes the architectural triage rules for
 \section{Master Threats to Validity}
 \label{sec:master-validity}
 
-Table~\ref{tab:master-validity} provides a structured threats-to-validity evaluation, categorized across four classical empirical dimensions~\cite{Wohlin2012}.
+Table~\ref{tab:master-validity} summarizes validity threats across internal, construct, external, and statistical dimensions~\cite{Wohlin2012}.
 
 \begin{table}[htbp]
   \centering
+  \footnotesize
   \caption{Master threats to validity matrix.}
   \label{tab:master-validity}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}X@{}}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Dimension} & \textbf{Identified Threat} & \textbf{Methodological Mitigation and Scope} \\
     \midrule
-    Internal Validity & Single-carrier scheduler constraint (\texttt{parallelism=1}) & Applied deliberately for mechanism isolation to unmask pinning; unconstrained 8-carrier scaling verified separately in Stratum~5. \\
+    Internal Validity & Single-carrier isolation (\texttt{parallelism=1}) & Applied intentionally to unmask carrier contention; 8-carrier baseline reported separately in Stratum~5. \\
     \addlinespace
-    Internal Validity & Closed-loop k6 workload dynamics & Formally derived via Little's Law ($R = N/X - Z$); findings represent stationary equilibrium rather than open-loop arrival bursts. \\
+    Internal Validity & Closed-loop k6 workload \& inferred $t_0$ clock & Uses $t_0 = \min(t_{\text{completion}} - d)$ initiation proxy; completion-filtered $[15, 45]\text{ s}$ hold window does not exclude ramp-initiated completions or prove JIT steady state (Traini et~al.~\cite{Traini2022}). \\
     \addlinespace
-    Internal Validity & JFR 20~ms event duration threshold & Claims of "zero pinning" qualified explicitly to events $\ge 20\text{ ms}$; unmounting verified via AQS code inspection. \\
+    Construct Validity & Between-campaign Stratum~7 vs.\ Stratum~8 confounding & Historical Stratum~7 (21.0.8, 4-carrier) and Stratum~8 (21.0.12.1, 1-carrier) are never crossed as a matched factorial; causal scaling is drawn strictly within Stratum~8. \\
     \addlinespace
-    External Validity & Single bare-metal Apple Silicon host & Frame results as empirical systems study on arm64/Darwin; platform-independent JVM invariants separated from host timings. \\
+    Construct Validity & JFR 20~ms threshold \& omitted mount events & Zero JFR pins scoped strictly to $\ge 20\text{ ms}$ under verified active recordings; absent JFR (PostgreSQL Stratum~7) is declared Not Established. \\
     \addlinespace
-    External Validity & Homogeneous synthetic delays & Workloads evaluate physical mechanisms in isolation; migration guidance mandates staging under production traffic. \\
+    Construct Validity & Indirect native/barging observability & Per-thread OS kernel waits and lock acquisition order were not directly traced; explanations remain bounded interpretations of source + CPU/median data. \\
     \addlinespace
-    Construct Validity & Legacy \texttt{/orders} pre-acquisition delay flaw & Resolved via Two-Treatment Factorial Persistence Ablation in Stratum~8, contrasting unheld Treatment A against active connection-held Treatment B. \\
+    External Validity & Single Apple~M1 host \& synthetic sleeps & Results represent a bounded case study on arm64/Darwin; staging tests under target Linux/JDK/DB workloads are required before rollout. \\
     \addlinespace
-    Construct Validity & Containerized PostgreSQL JFR omission & Formally declared \textbf{Not Established}; PostgreSQL carrier unmounting retained as external literature, not repository-measured. \\
-    \addlinespace
-    Statistical Validity & Sample size ($N=3$ process repetitions) & Repetitions reported strictly as descriptive engineering bounds ($\sigma, \Delta$); inferential testing (ANOVA, $p$-values) excluded. \\
+    Statistical Validity & Small sample size ($N=3$ trials) & Reported strictly as descriptive trial-median bounds ($s, \Delta$); $177$ vs.\ $176$ hold completions is not statistical equivalence; inferential tests excluded. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \subsection{Transferability Boundary Audit}
-To assist practitioners, the transferability boundary matrix delineates findings that transfer directly to enterprise systems versus those requiring local calibration:
+Practitioners should separate qualitative runtime mechanisms from workload-specific measurements:
 \begin{itemize}
-  \item \textbf{Directly Transferable Invariants:} Java 21 monitor pinning mechanics; decoupling carrier unpinning from Amdahl serialization; JNI silent carrier captivity; JFR threshold filtering.
-  \item \textbf{Requires System-Specific Calibration:} Absolute throughput numbers ($\text{req/s}$) and latency percentiles; optimal HikariCP pool sizing; \texttt{ThreadLocal} heap pressure under target request volume; multi-core scheduling under Linux CFS bandwidth quotas.
+  \item \textbf{Mechanisms Grounded in JVM Architecture:} Java~21 intrinsic monitor pinning mechanics (resolved in JDK~24 JEP~491); decoupling carrier unpinning from critical-section serialization; silent JNI carrier occupation in \texttt{\_thread\_in\_native}; JFR threshold filtering.
+  \item \textbf{System-Specific Parameters Requiring Local Calibration:} Absolute throughput ($\text{req/s}$) and tail latency ($p95/p99$); optimal HikariCP pool sizing; \texttt{ThreadLocal} heap allocation under production traffic; Linux CFS container bandwidth scheduling.
 \end{itemize}
 
 \section{Engineering and Operational Implications}
 \label{sec:engineering-relevance}
 
-Enabling virtual threads removes the implicit admission control historically provided by bounded platform thread pools. Software architects must introduce explicit, bounded bulkheads at the HTTP ingress tier, minimize critical section durations, and isolate foreign functions. SRE teams need JFR event streaming and HikariCP queue telemetry for measurements that \texttt{ThreadMXBean} does not provide. Section~\ref{sec:conclusion-future-work} lists follow-up experiments and tooling.\footnote{Codex (GPT-6.2 Sol) assisted with consolidating the discussion ending and standardizing the migration matrix terminology; Google Gemini relocated Table~\ref{tab:symptom-disambiguation} into Section~\ref{sec:rq-closure}.}
+Enabling virtual threads removes the implicit admission control historically provided by bounded platform-thread pools. Architects should introduce explicit perimeter bulkheads, minimize critical-section durations, isolate long native foreign calls, and size database pools to backend capacity. SRE teams should complement \texttt{ThreadMXBean} with JFR pinning telemetry and HikariCP queue metrics. Section~\ref{sec:conclusion-future-work} outlines follow-up research directions.\footnote{Codex (GPT-6.2 Sol) assisted with consolidating the discussion ending and standardizing the migration matrix terminology; Google Gemini relocated Table~\ref{tab:symptom-disambiguation} into Section~\ref{sec:rq-closure} and calibrated conditional rules.}

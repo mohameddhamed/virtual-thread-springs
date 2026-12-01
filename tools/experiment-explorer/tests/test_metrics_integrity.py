@@ -112,33 +112,39 @@ def test_native_jni_silent_captivity():
 
 
 def test_persistence_two_treatment_ablation():
-    """Verify Treatment A (uncontended/excluded) vs Treatment B (Little's Law active contention)."""
+    """Verify Stratum 8 (held) vs separate historical H2 (JFR=0) and Docker PG (no JFR) controls."""
     pers_records = load_persistence_experiments()
-    assert len(pers_records) == 12  # 6 Treatment A + 6 Treatment B
+    assert len(pers_records) == 18  # 6 Stratum 8 + 6 Historical H2 + 6 Historical Docker PG
 
-    # Treatment B
-    t_b = [r for r in pers_records if "Treatment B" in r.treatment]
-    assert len(t_b) == 6
+    s8 = [r for r in pers_records if "Stratum 8" in r.treatment]
+    h2 = [r for r in pers_records if "Unheld H2" in r.treatment]
+    pg = [r for r in pers_records if "Docker PostgreSQL" in r.treatment]
+    assert len(s8) == 6
+    assert len(h2) == 6
+    assert len(pg) == 6
 
-    pool1 = [r for r in t_b if r.pool_size == 1]
-    pool10 = [r for r in t_b if r.pool_size == 10]
+    pool1 = [r for r in s8 if r.pool_size == 1]
+    pool10 = [r for r in s8 if r.pool_size == 10]
 
     assert len(pool1) == 3
     assert len(pool10) == 3
 
-    # Pool 1 throughput ~ 3.27 req/s
     for r in pool1:
         assert abs(r.hold_tp - 3.27) < 0.05
-        assert 15000.0 < r.hold_p50 < 15200.0
+        assert 14850.0 < r.hold_p50 < 14950.0
+        assert 35.0 < r.mean_pending < 38.0
 
-    # Pool 10 throughput ~ 32.60 req/s
     for r in pool10:
         assert abs(r.hold_tp - 32.60) < 0.20
         assert 1400.0 < r.hold_p50 < 1450.0
+        assert 24.0 < r.mean_pending < 28.0
 
-    # JFR pinning events strictly 0
-    for r in t_b:
+    for r in s8 + h2:
         assert r.jfr_pinning_events == 0
+    for r in pg:
+        assert r.jfr_pinning_events is None
+        assert 119.0 < r.hold_tp < 123.0
+        assert 300.0 < r.hold_p50 < 310.0
 
 
 def test_dual_window_divergence_and_hold_interval_semantics():

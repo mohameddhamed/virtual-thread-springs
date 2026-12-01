@@ -1,7 +1,7 @@
 # Independent Referee Review — Adjudication of Stage 1.1 & Formal Decision Record
 
 **Document Identity:** Adversarial Peer Review Adjudication, Evidentiary Stratification & Stage 1.2 Charter  
-**Target Document:** Stage 1.1 Evidence Consolidation Reports ([`artifact-inventory-summary.md`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/artifact-inventory-summary.md), [`run-family-analysis.md`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-analysis.md), [`metric-recalculation-audit.md`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/metric-recalculation-audit.md))  
+**Target Document:** Stage 1.1 Evidence Consolidation Reports ([`artifact-inventory-summary.md`](../../docs/evidence-freeze/artifact-inventory-summary.md), [`run-family-analysis.md`](../../docs/evidence-freeze/run-family-analysis.md), [`metric-recalculation-audit.md`](../../docs/evidence-freeze/metric-recalculation-audit.md))  
 **Auditor / Adjudicator:** Virtual Threads Research & Evidence Auditor  
 **Date of Audit & User Ratification:** 2 November 2026  
 **Adjudication Scope:** Complete Adversarial Referee Review (Findings 1 through 5, Gates 1 through 3, and Human Ratification Directives)  
@@ -23,16 +23,16 @@ The table below summarizes the formal adjudication for every finding:
 
 | Review Finding | Referee Observation | Adjudication | Core Justification & Verification Target |
 |---|---|:---:|---|
-| **1.1 Physical Census** | 504 total result artifacts across 5 types reproduced. | **AGREE** | Verified via [`generate_artifact_inventory.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_artifact_inventory.py); exact match across all 504 files. |
-| **1.2 Manifests vs Executions** | 120 matrix rows = 112 executable manifests + 1 template + 6 Docker PG + 1 CPU control. | **AGREE** | Verified in [`generate_run_family_matrix.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_run_family_matrix.py#L70-L96); template is a non-executable reference file. |
-| **1.3 Carrier Execution Totals** | 95 (1-carrier) + 18 (8-carrier) + 6 (4-carrier) = 119 executions (+ 1 template). | **AGREE** | Verified by summing carrier columns in [`run-family-matrix.csv`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-matrix.csv); total executions is 119. |
-| **2.1 Metric Reproducibility** | Recalculation reproduces 0.7645% throughput delta and 0.184% p50 delta; 368 SHA matches. | **AGREE** | Verified by running [`recalculate_metrics.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/recalculate_metrics.py) and [`validate_normalized_evidence.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/validate_normalized_evidence.py). |
-| **2.2 Cryptographic Scope** | "100% cryptographically verified" is too broad; does not verify JAR, dylib, or build chain. | **AGREE** | Verified: [`generate_artifact_inventory.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_artifact_inventory.py#L314-L343) only verifies k6 JSON and JFR files; target JARs have been recompiled. |
-| **3.1 Scheduler vs CPU Quota** | `parallelism=1` is a JVM scheduler setting, not a 1-vCPU container quota; host is Apple M1 (8 cores). | **AGREE** | Verified in [`run-manifest-20261015-143108.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/results/run-manifest-20261015-143108.json#L14-L17) and [`docker-compose.yml`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docker-compose.yml#L18-L21). |
-| **3.2 Inferred Defaults** | Missing `java_extra_options` mapped to 8 carriers / 256 max pool size and H2 assigned broadly. | **AGREE** | Verified in [`generate_run_family_matrix.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_run_family_matrix.py#L124-L138); deductions are physically valid but unrecorded. |
+| **1.1 Physical Census** | 504 total result artifacts across 5 types reproduced. | **AGREE** | Verified via [`generate_artifact_inventory.py`](../../scripts/generate_artifact_inventory.py); exact match across all 504 files. |
+| **1.2 Manifests vs Executions** | 120 matrix rows = 112 executable manifests + 1 template + 6 Docker PG + 1 CPU control. | **AGREE** | Verified in [`generate_run_family_matrix.py`](../../scripts/generate_run_family_matrix.py#L70-L96); template is a non-executable reference file. |
+| **1.3 Carrier Execution Totals** | 95 (1-carrier) + 18 (8-carrier) + 6 (4-carrier) = 119 executions (+ 1 template). | **AGREE** | Verified by summing carrier columns in [`run-family-matrix.csv`](../../docs/evidence-freeze/run-family-matrix.csv); total executions is 119. |
+| **2.1 Metric Reproducibility** | Recalculation reproduces 0.7645% throughput delta and 0.184% p50 delta; 368 SHA matches. | **AGREE** | Verified by running [`recalculate_metrics.py`](../../scripts/recalculate_metrics.py) and [`validate_normalized_evidence.py`](../../scripts/validate_normalized_evidence.py). |
+| **2.2 Cryptographic Scope** | "100% cryptographically verified" is too broad; does not verify JAR, dylib, or build chain. | **AGREE** | Verified: [`generate_artifact_inventory.py`](../../scripts/generate_artifact_inventory.py#L314-L343) only verifies k6 JSON and JFR files; target JARs have been recompiled. |
+| **3.1 Scheduler vs CPU Quota** | `parallelism=1` is a JVM scheduler setting, not a 1-vCPU container quota; host is Apple M1 (8 cores). | **AGREE** | Verified in [`run-manifest-20261015-143108.json`](../../results/run-manifest-20261015-143108.json#L14-L17) and [`docker-compose.yml`](../../docker-compose.yml#L18-L21). |
+| **3.2 Inferred Defaults** | Missing `java_extra_options` mapped to 8 carriers / 256 max pool size and H2 assigned broadly. | **AGREE** | Verified in [`generate_run_family_matrix.py`](../../scripts/generate_run_family_matrix.py#L124-L138); deductions are physically valid but unrecorded. |
 | **4.1 Arithmetic Soundness** | Recalculation math ($109/55\text{s}$ vs $59/30\text{s}$) is exact; author conflation corrected. | **AGREE** | Verified: exact throughput delta is 0.764526% ($5/654$); median latency delta is 0.183968%. |
-| **4.2 Analysis Window Limitations** | 15–45s window has no stage markers, uses completion $t_0$, fixed 55s denominator, and boundary effects. | **AGREE** | Verified in [`isolated-load-test.js`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/k6/isolated-load-test.js#L12-L21) and [`recalculate_metrics.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/recalculate_metrics.py#L87-L133). |
-| **5.1 Heterogeneity of Records** | 76 records combine 1-carrier, 8-carrier, Java 21, Java 24, and 1 standalone unmanifested record. | **AGREE** | Verified in [`normalized-evidence.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/resources/static/data/normalized-evidence.json); cannot be treated as one homogeneous primary corpus. |
+| **4.2 Analysis Window Limitations** | 15–45s window has no stage markers, uses completion $t_0$, fixed 55s denominator, and boundary effects. | **AGREE** | Verified in [`isolated-load-test.js`](../../k6/isolated-load-test.js#L12-L21) and [`recalculate_metrics.py`](../../scripts/recalculate_metrics.py#L87-L133). |
+| **5.1 Heterogeneity of Records** | 76 records combine 1-carrier, 8-carrier, Java 21, Java 24, and 1 standalone unmanifested record. | **AGREE** | Verified in [`normalized-evidence.json`](../../src/main/resources/static/data/normalized-evidence.json); cannot be treated as one homogeneous primary corpus. |
 | **5.2 Admission Status** | Dataset preserves measured evidence but does not encode scientific admission or exclusion gates. | **AGREE** | Verified: normalization is an ingestion mechanism, not a peer-reviewed admission policy. |
 | **Gate 1 Decision** | Stratify 119 executions without overlap; separate Java 21 primary matrix from Java 24/25. | **RATIFIED** | Approved in principle by human user; exhaustive 119-execution mapping established in Section 6. |
 | **Gate 2 Decision** | Adopt dual reporting (whole-run + derived window); reject universal steady-state label. | **RATIFIED** | Approved by human user; preserves raw baseline numbers while exposing equilibrium analysis. |
@@ -56,7 +56,7 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
 
 - **Direct Observations:**
   - Filesystem walk of `results/` enumerates exactly 504 files: 113 manifests matching `run-manifest-*.json`, 150 load test JSONs, 132 JFR binaries in `results/jfr/`, 104 telemetry CSVs matching `telemetry-*.csv`, and 5 narrative Markdown reports.
-  - Manifest file [`results/run-manifest-template.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/results/run-manifest-template.json) contains schema keys with placeholder values (`"target_vus": "0"`, `"endpoint_or_workload": "orders|payments|products|mixed"`).
+  - Manifest file [`results/run-manifest-template.json`](../../results/run-manifest-template.json) contains schema keys with placeholder values (`"target_vus": "0"`, `"endpoint_or_workload": "orders|payments|products|mixed"`).
   - Six PostgreSQL trials exist as unmanifested k6 outputs: `results/docker-pg-orders-pool{1,10}-trial{1,2,3}.json`.
   - One CPU control artifact exists as an unmanifested k6 output: `results/cpu-control-20261008.json`.
 - **Calculations:**
@@ -64,9 +64,9 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
   - Executable process manifests: $113 - 1\text{ (template)} = 112$.
   - Total process executions: $112\text{ manifests} + 6\text{ Docker PG} + 1\text{ CPU control} = \mathbf{119\text{ executions}}$.
   - Carrier sum across executions: $95\text{ (1-carrier)} + 18\text{ (8-carrier)} + 6\text{ (4-carrier)} = \mathbf{119\text{ executions}}$.
-  - Total matrix rows in [`run-family-matrix.csv`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-matrix.csv): $119\text{ executions} + 1\text{ template row} = \mathbf{120\text{ rows}}$.
+  - Total matrix rows in [`run-family-matrix.csv`](../../docs/evidence-freeze/run-family-matrix.csv): $119\text{ executions} + 1\text{ template row} = \mathbf{120\text{ rows}}$.
 - **Interpretations:**
-  - Describing the matrix as "120 runs" in [`run-family-analysis.md#L17`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-analysis.md#L17) was a semantic error that conflated a non-executable orchestration template with an actual benchmark execution.
+  - Describing the matrix as "120 runs" in [`run-family-analysis.md#L17`](../../docs/evidence-freeze/run-family-analysis.md#L17) was a semantic error that conflated a non-executable orchestration template with an actual benchmark execution.
 - **Assumptions:**
   - Previous audits assumed all files matching `run-manifest-*.json` represented completed or attempted benchmark runs.
 
@@ -81,9 +81,9 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
 #### Adjudication: AGREE (with qualification on telemetry integrity)
 
 - **Direct Observations:**
-  - Running [`recalculate_metrics.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/recalculate_metrics.py) reproduces the 0.7645% throughput delta and 0.184% p50 latency delta.
-  - Running [`validate_normalized_evidence.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/validate_normalized_evidence.py) validates all 76 static dataset records with zero errors.
-  - Running [`generate_artifact_inventory.py`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_artifact_inventory.py) executes 368 SHA-256 comparisons (151 against `normalized-evidence.json` and 217 against manifests), finding 0 mismatches.
+  - Running [`recalculate_metrics.py`](../../scripts/recalculate_metrics.py) reproduces the 0.7645% throughput delta and 0.184% p50 latency delta.
+  - Running [`validate_normalized_evidence.py`](../../scripts/validate_normalized_evidence.py) validates all 76 static dataset records with zero errors.
+  - Running [`generate_artifact_inventory.py`](../../scripts/generate_artifact_inventory.py) executes 368 SHA-256 comparisons (151 against `normalized-evidence.json` and 217 against manifests), finding 0 mismatches.
   - An independent verification of all 92 companion telemetry CSV files against their manifest `telemetry_sha256` keys confirmed **92 matches out of 92 files (0 mismatches, 0 missing)**.
   - Manifests record `application_jar_sha256: "1f0809f0..."` and `native_library_sha256: "2a5e07da..."`.
   - The binary currently located at `target/virtual-threads-demo-0.0.1-SNAPSHOT.jar` has SHA-256 `d7c4c308...`, and `target/native/libnativeblocking.dylib` has SHA-256 `c1926a8e...`.
@@ -112,13 +112,13 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
 - **Direct Observations:**
   - Manifests for local runs record: `"os": "Darwin 25.2.0..."`, `"cpu": "Apple M1"`, `"logical_processors": "8"`.
   - Manifests for single-carrier runs record: `"java_extra_options": "-Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1"`.
-  - File [`docker-compose.yml#L18-L21`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docker-compose.yml#L18-L21) records: `deploy.resources.limits.cpus: '0.5'`, `memory: 1G`.
-  - In [`generate_run_family_matrix.py#L124-L138`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/generate_run_family_matrix.py#L124-L138), lines 124–128 assign `scheduler_parallelism = "8 (default)"` and `scheduler_max_pool_size = "256 (default)"` when `java_extra_options` is empty. Line 131 assigns `db_engine = "h2"` across all non-Docker runs.
+  - File [`docker-compose.yml#L18-L21`](../../docker-compose.yml#L18-L21) records: `deploy.resources.limits.cpus: '0.5'`, `memory: 1G`.
+  - In [`generate_run_family_matrix.py#L124-L138`](../../scripts/generate_run_family_matrix.py#L124-L138), lines 124–128 assign `scheduler_parallelism = "8 (default)"` and `scheduler_max_pool_size = "256 (default)"` when `java_extra_options` is empty. Line 131 assigns `db_engine = "h2"` across all non-Docker runs.
 - **Calculations:**
   - Apple M1 hardware has 8 physical cores (4 Firestorm performance cores + 4 Icestorm efficiency cores).
   - OpenJDK's default carrier parallelism when unconstrained is `Runtime.getRuntime().availableProcessors() = 8`.
 - **Interpretations:**
-  - Characterizing local single-carrier runs as "1-CPU container equivalence" ([`run-family-analysis.md#L143`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-analysis.md#L143)) was factually inaccurate. In a cgroup-constrained container, the Linux CFS scheduler throttles cumulative CPU time across all threads. In local runs, only the virtual thread scheduler pool was constrained to 1 carrier thread; JVM GC threads, JIT compilers, Tomcat acceptors, and k6 client processes ran concurrently across all 8 cores.
+  - Characterizing local single-carrier runs as "1-CPU container equivalence" ([`run-family-analysis.md#L143`](../../docs/evidence-freeze/run-family-analysis.md#L143)) was factually inaccurate. In a cgroup-constrained container, the Linux CFS scheduler throttles cumulative CPU time across all threads. In local runs, only the virtual thread scheduler pool was constrained to 1 carrier thread; JVM GC threads, JIT compilers, Tomcat acceptors, and k6 client processes ran concurrently across all 8 cores.
   - Local single-carrier runs must be scientifically classified as **JVM scheduler-constrained mechanism-isolation experiments**.
 - **Assumptions:**
   - The matrix generator assumed HotSpot initialized an 8-carrier pool on all runs where flags were omitted, which is physically consistent with OpenJDK source code on macOS M1, but was not independently measured via a runtime probe.
@@ -140,9 +140,9 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
 #### Adjudication: AGREE
 
 - **Direct Observations:**
-  - In [`k6/isolated-load-test.js#L12-L21`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/k6/isolated-load-test.js#L12-L21), options specify nominal stages: `{ duration: '15s', target: TARGET_VUS }`, `{ duration: '30s', target: TARGET_VUS }`, `{ duration: '10s', target: 0 }`. The script does not emit stage transition markers.
-  - In raw k6 output [`results/run-10vus-20261008-142445.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/results/run-10vus-20261008-142445.json), the earliest timestamp among `Point` metrics is `2026-10-08T14:24:54.397699+02:00` with duration `507.896 ms`. The latest timestamp is `14:25:49.176216+02:00`.
-  - In [`recalculate_metrics.py#L87-L92`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/scripts/recalculate_metrics.py#L87-L92), $t_0$ is defined as $\min \tau_k$. Lines 153–157 hardcode `full_duration_s = 55.0` and `steady_duration_s = 30.0`.
+  - In [`k6/isolated-load-test.js#L12-L21`](../../k6/isolated-load-test.js#L12-L21), options specify nominal stages: `{ duration: '15s', target: TARGET_VUS }`, `{ duration: '30s', target: TARGET_VUS }`, `{ duration: '10s', target: 0 }`. The script does not emit stage transition markers.
+  - In raw k6 output [`results/run-10vus-20261008-142445.json`](../../results/run-10vus-20261008-142445.json), the earliest timestamp among `Point` metrics is `2026-10-08T14:24:54.397699+02:00` with duration `507.896 ms`. The latest timestamp is `14:25:49.176216+02:00`.
+  - In [`recalculate_metrics.py#L87-L92`](../../scripts/recalculate_metrics.py#L87-L92), $t_0$ is defined as $\min \tau_k$. Lines 153–157 hardcode `full_duration_s = 55.0` and `steady_duration_s = 30.0`.
 - **Calculations:**
   - Actual elapsed time between first completed request and last completed request in run `142445`:
     $$T_{\text{observed}} = 14:25:49.176216 - 14:24:54.397699 = \mathbf{54.778517\text{ s}}$$
@@ -170,7 +170,7 @@ To maintain scientific rigor, each finding is decomposed into **Direct Observati
 #### Adjudication: AGREE
 
 - **Direct Observations:**
-  - Dataset [`src/main/resources/static/data/normalized-evidence.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/resources/static/data/normalized-evidence.json) contains exactly 76 trial records.
+  - Dataset [`src/main/resources/static/data/normalized-evidence.json`](../../src/main/resources/static/data/normalized-evidence.json) contains exactly 76 trial records.
   - Of these 76 records:
     - 63 ran on Java 21 LTS, 6 ran on Java 24 GA, 6 ran on Java 25-ea, and 1 has `"jdk": "See CPU control artifact"`.
     - 63 ran with 1 carrier (`parallelism=1`), 12 ran with default 8 carriers (`parallelism=8`), and 1 ran with unrecorded carriers.
@@ -194,7 +194,7 @@ A central question raised in the referee review is whether the theoretical 2.0 r
 
 Let an HTTP endpoint execute a critical section protected by a mutual exclusion primitive (e.g. Java `synchronized`, `ReentrantLock`, or a binary `Semaphore`).
 Let:
-- $T_{\text{service}}$ be the duration spent holding the mutual exclusion lock. In [`PaymentService.java#L100-L106`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/java/com/thesis/virtualthreadsdemo/service/PaymentService.java#L100-L106), $T_{\text{service}} = \text{Thread.sleep}(500) = 0.500\text{ s}$.
+- $T_{\text{service}}$ be the duration spent holding the mutual exclusion lock. In [`PaymentService.java#L100-L106`](../../src/main/java/com/thesis/virtualthreadsdemo/service/PaymentService.java#L100-L106), $T_{\text{service}} = \text{Thread.sleep}(500) = 0.500\text{ s}$.
 - $T_{\text{overhead}}$ be the non-exclusive execution overhead (HTTP framing, JSON serialization, Spring MVC dispatch). In local benchmarks, $T_{\text{overhead}} \le 0.002\text{ s}$.
 - $c = 1$ be the capacity of the mutual exclusion lock (strictly single-threaded entry).
 
@@ -204,7 +204,7 @@ $$X_{\max} = \frac{c}{T_{\text{service}}} = \frac{1}{0.500\text{ s}} = \mathbf{2
 ### 3.2 Required Assumptions for Validity
 
 The claim that throughput is capped at $\approx 2.0\text{ req/s}$ is valid **only under the following joint conditions**:
-1. **Strict Mutual Exclusion ($c=1$):** A single lock protects the entire slow operation. In [`PaymentService.java`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/java/com/thesis/virtualthreadsdemo/service/PaymentService.java#L58), `synchronized (monitor)` uses an instance-level monitor with a single static instance.
+1. **Strict Mutual Exclusion ($c=1$):** A single lock protects the entire slow operation. In [`PaymentService.java`](../../src/main/java/com/thesis/virtualthreadsdemo/service/PaymentService.java#L58), `synchronized (monitor)` uses an instance-level monitor with a single static instance.
 2. **Dominant Critical Section ($T_{\text{service}} \gg T_{\text{overhead}}$):** The holding time (500 ms) dwarfs request routing and TCP handshakes by over $250\times$.
 3. **Continuous Queue Saturation ($N_{\text{active}} \ge 1$):** There must always be at least one request queued waiting to acquire the lock upon release. Under closed-loop testing with 10 VUs and a 100 ms client sleep (`sleep(0.1)`), the total cycle time per request is:
    $$R = T_{\text{wait}} + T_{\text{service}} + T_{\text{think}} \approx (9 \times 0.5\text{s}) + 0.5\text{s} + 0.1\text{s} = 5.1\text{s}$$
@@ -237,15 +237,15 @@ The 2.0 req/s argument has distinct boundaries that must not be violated:
 The following specific corrections to the Stage 1.1 deliverables are formally adopted:
 
 ### Correction 1: Manifest and Run Nomenclature
-- **Previous Formulation:** "Total Benchmark Executions Tabulated: 120 runs (113 manifests + 6 unmanifested Docker Compose PostgreSQL runs + 1 standalone Oct 8 CPU control artifact)." ([`run-family-analysis.md#L17`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-analysis.md#L17))
-- **Corrected Formulation:** The matrix tabulates **120 rows**, comprising **119 benchmark executions** (112 executable process manifests + 6 unmanifested Docker Compose PostgreSQL trials + 1 standalone CPU control artifact) plus **1 reference schema template** ([`run-manifest-template.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/results/run-manifest-template.json)).
+- **Previous Formulation:** "Total Benchmark Executions Tabulated: 120 runs (113 manifests + 6 unmanifested Docker Compose PostgreSQL runs + 1 standalone Oct 8 CPU control artifact)." ([`run-family-analysis.md#L17`](../../docs/evidence-freeze/run-family-analysis.md#L17))
+- **Corrected Formulation:** The matrix tabulates **120 rows**, comprising **119 benchmark executions** (112 executable process manifests + 6 unmanifested Docker Compose PostgreSQL trials + 1 standalone CPU control artifact) plus **1 reference schema template** ([`run-manifest-template.json`](../../results/run-manifest-template.json)).
 
 ### Correction 2: Physical Characterization of Single-Carrier Runs
-- **Previous Formulation:** "1-CPU container equivalence. When cgroup quota <= 1.0, OpenJDK container detection sets availableProcessors() = 1." ([`run-family-analysis.md#L143`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-analysis.md#L143))
+- **Previous Formulation:** "1-CPU container equivalence. When cgroup quota <= 1.0, OpenJDK container detection sets availableProcessors() = 1." ([`run-family-analysis.md#L143`](../../docs/evidence-freeze/run-family-analysis.md#L143))
 - **Corrected Formulation:** The local single-carrier experiments are **JVM scheduler-constrained mechanism-isolation experiments** configured via `-Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1`. They execute on bare-metal Darwin (macOS Apple M1 with 8 logical cores). Only the Docker Compose PostgreSQL suite enforced an operating system cgroup limit (`deploy.resources.limits.cpus: '0.5'`).
 
 ### Correction 3: Scope of Cryptographic Verification
-- **Previous Formulation:** "The project evidence base is 100% cryptographically verified." ([`artifact-inventory-summary.md#L192`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/artifact-inventory-summary.md#L192))
+- **Previous Formulation:** "The project evidence base is 100% cryptographically verified." ([`artifact-inventory-summary.md#L192`](../../docs/evidence-freeze/artifact-inventory-summary.md#L192))
 - **Corrected Formulation:** All **368 locally recorded SHA-256 checksums** for k6 result files and JFR recordings (151 in normalized evidence and 217 in manifests) match disk files with 100% integrity (0 corruption detected). An additional 92 manifest-linked telemetry CSV files also match their recorded checksums. However, build-artifact provenance for application JARs and native dynamic libraries relies on recorded Git commit metadata rather than immutable binary preservation, as targets in `target/` were recompiled during subsequent builds.
 
 ### Correction 4: Labeling of Configuration Defaults
@@ -461,7 +461,7 @@ The table below provides the exhaustive, unambiguous mapping of all **119 actual
 | `docker-pg-orders-pool10-trial3` | `3` | `orders-docker-pg-pool-10` | `docker-pg-orders` | 21.0.8 | 1-carrier | 50 | NO | `results/docker-pg-orders-pool10-trial3.json` | `none` | Unmanifested; lacks application JFR; same construct flaw. |
 
 ### Non-Execution Matrix Row (Row 120)
-- **File:** [`results/run-manifest-template.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/results/run-manifest-template.json)  
+- **File:** [`results/run-manifest-template.json`](../../results/run-manifest-template.json)  
   *Classification:* Manifest Schema Template. Target VUs: 0. Duration: 0. Not an execution.
 
 ---
@@ -492,7 +492,7 @@ The human researcher has reviewed the referee review and formally ratified the f
   1. **Dual Whole-Run and Derived-Window Reporting:** Mandatory side-by-side reporting of whole-run ($0-55\text{s}$) and derived hold-window ($15-45\text{s}$) metrics for all ramp-sensitive experimental families (`products`, `orders`, `cpu`, `platform-synchronized`).
   2. **No Universal Authority:** The $15\text{s}-45\text{s}$ window must **not be declared universally authoritative** across all experimental families.
   3. **No Unqualified "Steady State" Labeling:** The derived window must **not be labeled "steady state"** without empirically validating the timestamp convention ($t_0$ definition), request completion boundary bleed, and queue equilibrium assumptions for each individual family.
-  4. **Preservation of Existing Assets:** The existing normalized evidence dataset ([`normalized-evidence.json`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/resources/static/data/normalized-evidence.json)) and static dashboard outputs must remain **completely unchanged**.
+  4. **Preservation of Existing Assets:** The existing normalized evidence dataset ([`normalized-evidence.json`](../../src/main/resources/static/data/normalized-evidence.json)) and static dashboard outputs must remain **completely unchanged**.
 
 ### Ratified Decision 4: Cryptographic Integrity Formulation
 - **Status:** **APPROVED WITH QUALIFIED WORDING.**
@@ -525,7 +525,7 @@ With the formal ratification of Gate 3, Stage 1.2 commences. Its purpose is stri
    - **Questions:** In `application.yml`, lines 18–25 indent `datasource` under `demo:`. Did Spring Boot recognize custom HikariCP pool parameters, or did it silently fall back to defaults? What was the effective runtime pool size during local H2 runs?
 
 3. **Investigation 3 (Priority P1) — OrderService Transaction Boundaries & Connection Checkout:**
-   - **Code Target:** [`OrderService.java#L40-L48`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L40-L48).
+   - **Code Target:** [`OrderService.java#L40-L48`](../../src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L40-L48).
    - **Questions:** Line 198 calls `simulateSlowQuery()` (`Thread.sleep(300)`) prior to `jdbcTemplate.queryForList(...)`. Did connection checkout occur before or after the sleep? Does this explain why pool size 1 vs 10 exhibited identical throughput and latency?
 
 4. **Investigation 4 (Priority P2) — Container PostgreSQL Trial Instrumentation & JFR Absence:**

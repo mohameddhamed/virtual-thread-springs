@@ -70,18 +70,25 @@ def k6_metrics(path: Path) -> dict:
 
 
 def jfr_pinned(path: Path) -> dict:
-    if not path.exists():
-        return {"available": False, "count": None, "classification": "measured"}
+    if not path.is_file():
+        return {"available": False, "count": None, "classification": "missing"}
+    if path.stat().st_size == 0:
+        return {"available": False, "count": None, "classification": "empty_or_unreadable",
+                "error": "zero-byte JFR file"}
     try:
         result = subprocess.run(
             ["jfr", "print", "--events", "jdk.VirtualThreadPinned", str(path)],
             text=True, capture_output=True, check=False,
         )
+        if result.returncode != 0:
+            err = (result.stderr or "").strip() or f"jfr print exited with code {result.returncode}"
+            return {"available": False, "count": None, "classification": "empty_or_unreadable",
+                    "error": err}
         count = result.stdout.count("jdk.VirtualThreadPinned {")
         return {"available": True, "count": count, "classification": "measured"}
     except (OSError, subprocess.SubprocessError) as exc:
         return {"available": False, "count": None, "error": str(exc),
-                "classification": "measured"}
+                "classification": "empty_or_unreadable"}
 
 
 def load_manifest(path: Path) -> dict | None:

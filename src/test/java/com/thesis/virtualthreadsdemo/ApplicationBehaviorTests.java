@@ -110,16 +110,142 @@ class ApplicationBehaviorTests {
                 "fair-semaphore");
 
         for (String mode : serializedModes) {
-            long elapsedMillis = runConcurrentPayments(new PaymentService(mode), mode, 2);
-            assertThat(elapsedMillis)
-                    .as("Serialized lock mode %s should enforce mutual exclusion across 2x500ms calls", mode)
-                    .isGreaterThanOrEqualTo(850L);
+            ConcurrencyStats stats = runConcurrentPaymentsWithProbe(mode, 3);
+            assertThat(stats.maxConcurrent())
+                    .as("Serialized lock mode %s must admit at most 1 concurrent execution in critical section", mode)
+                    .isEqualTo(1);
+            assertThat(stats.elapsedMillis())
+                    .as("Serialized lock mode %s should enforce mutual exclusion across 3x500ms calls", mode)
+                    .isGreaterThanOrEqualTo(1350L);
         }
 
-        long diagnosticElapsedMillis = runConcurrentPayments(new PaymentService("none"), "none", 2);
-        assertThat(diagnosticElapsedMillis)
+        ConcurrencyStats diagnosticStats = runConcurrentPaymentsWithProbe("none", 3);
+        assertThat(diagnosticStats.maxConcurrent())
+                .as("Diagnostic no-lock mode should allow concurrent execution inside critical section")
+                .isGreaterThan(1);
+        assertThat(diagnosticStats.elapsedMillis())
                 .as("Diagnostic no-lock mode should execute concurrently without mutual exclusion")
-                .isLessThan(850L);
+                .isLessThan(1000L);
+    }
+
+    @Test
+    void invalidLockModeIsRejectedExplicitly() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PaymentService("invalid-mode"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("demo.payment.lock-mode");
+    }
+
+    @Autowired
+    private javax.sql.DataSource dataSource;
+
+    @Test
+    void orderServiceClearsThreadLocalContextEvenWhenQueryFails() throws Exception {
+        java.lang.reflect.Field field =
+                com.thesis.virtualthreadsdemo.service.OrderService.class.getDeclaredField("REQUEST_CONTEXT");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        ThreadLocal<String> requestContext = (ThreadLocal<String>) field.get(null);
+        requestContext.remove();
+
+        java.util.concurrent.atomic.AtomicBoolean checkedOut = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean connectionClosed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        javax.sql.DataSource failingAfterCheckoutDataSource = new org.springframework.jdbc.datasource.DelegatingDataSource(dataSource) {
+            @Override
+            public java.sql.Connection getConnection() throws java.sql.SQLException {
+                java.sql.Connection realConn = super.getConnection();
+                checkedOut.set(true);
+                return (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+                        java.sql.Connection.class.getClassLoader(),
+                        new Class<?>[]{java.sql.Connection.class},
+                        (proxy, method, args) -> {
+                            if ("prepareStatement".equals(method.getName()) || "createStatement".equals(method.getName())) {
+                                throw new java.sql.SQLException("Simulated SQL query failure after JDBC checkout");
+                            }
+                            if ("close".equals(method.getName())) {
+                                connectionClosed.set(true);
+                            }
+                            return method.invoke(realConn, args);
+                        });
+            }
+        };
+
+        com.thesis.virtualthreadsdemo.service.OrderService failingService =
+                new com.thesis.virtualthreadsdemo.service.OrderService(
+                        new org.springframework.jdbc.core.JdbcTemplate(failingAfterCheckoutDataSource), true);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(failingService::getOrders)
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .hasMessageContaining("Simulated SQL query failure after JDBC checkout");
+        assertThat(checkedOut).isTrue();
+        assertThat(connectionClosed).isTrue();
+        assertThat(requestContext.get())
+                .as("REQUEST_CONTEXT ThreadLocal must be removed in finally block on SQL failure")
+                .isNull();
+    }
+
+    @Test
+    void interruptedWaitDoesNotLeakLockOrFailSubsequentCall() throws Exception {
+        PaymentService service = new PaymentService("reentrant-lock");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch waiterQueued = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> waiterError = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean interruptedPreserved = new java.util.concurrent.atomic.AtomicBoolean(false);
+        PaymentService probeService = new PaymentService("reentrant-lock") {
+            @Override
+            protected void simulatePaymentCall() {
+                entered.countDown();
+                super.simulatePaymentCall();
+            }
+        };
+
+        Thread holder = Thread.ofVirtual().start(() -> probeService.processPayment("hold"));
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+        Thread waiter = Thread.ofVirtual().start(() -> {
+            try {
+                waiterQueued.countDown();
+                Thread.currentThread().interrupt();
+                String out = probeService.processPayment("interrupted-caller");
+                assertThat(out).isEqualTo("Payment processed for order: interrupted-caller");
+                interruptedPreserved.set(Thread.currentThread().isInterrupted());
+            } catch (Throwable t) {
+                waiterError.set(t);
+            }
+        });
+        assertThat(waiterQueued.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(holder.join(java.time.Duration.ofSeconds(5))).isTrue();
+        assertThat(waiter.join(java.time.Duration.ofSeconds(5))).isTrue();
+        assertThat(waiterError.get()).isNull();
+        assertThat(interruptedPreserved).isTrue();
+
+        try (var verifierPool = Executors.newSingleThreadExecutor()) {
+            String followUp = verifierPool.submit(() -> probeService.processPayment("follow-up"))
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(followUp).isEqualTo("Payment processed for order: follow-up");
+        }
+        assertThat(service.processPayment("clean-instance"))
+                .isEqualTo("Payment processed for order: clean-instance");
+    }
+
+    private record ConcurrencyStats(long elapsedMillis, int maxConcurrent) {}
+
+    private ConcurrencyStats runConcurrentPaymentsWithProbe(String mode, int requestCount) throws Exception {
+        AtomicInteger active = new AtomicInteger(0);
+        AtomicInteger maxConcurrent = new AtomicInteger(0);
+        PaymentService service = new PaymentService(mode) {
+            @Override
+            protected void simulatePaymentCall() {
+                int current = active.incrementAndGet();
+                maxConcurrent.accumulateAndGet(current, Math::max);
+                try {
+                    super.simulatePaymentCall();
+                } finally {
+                    active.decrementAndGet();
+                }
+            }
+        };
+        long elapsedMillis = runConcurrentPayments(service, mode, requestCount);
+        assertThat(active).hasValue(0);
+        return new ConcurrencyStats(elapsedMillis, maxConcurrent.get());
     }
 
     private long runConcurrentPayments(PaymentService service, String mode, int requestCount) throws Exception {

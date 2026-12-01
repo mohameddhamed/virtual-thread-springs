@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 import statistics
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.recalculate_metrics import parse_k6_file
 
 STRATUM8_RUNS = {
     1: ["20261110-160949", "20261110-161109", "20261110-161227"],
@@ -103,7 +107,7 @@ def load_stratum3_java21_trials(
     return grouped
 
 
-def find_k6_t0(k6_json: Path, metric_name: str = "orders_duration") -> datetime:
+def find_k6_t0(k6_json: Path, metric_name: str = "http_req_duration") -> datetime:
     """Anchor k6 timeline to the earliest inferred request initiation timestamp."""
     initiations: list[datetime] = []
     with k6_json.open("r", encoding="utf-8") as handle:
@@ -154,42 +158,17 @@ def load_stratum8_series(
     return series_by_pool
 
 
-def percentile_linear(vals: list[float], pct: float) -> float:
-    """Compute linear-interpolated percentile matching numpy.percentile default."""
-    if not vals:
-        raise ValueError("Cannot compute percentile of empty list")
-    sorted_vals = sorted(vals)
-    pos = (len(sorted_vals) - 1) * pct
-    lo = math.floor(pos)
-    hi = math.ceil(pos)
-    if lo == hi:
-        return sorted_vals[lo]
-    return sorted_vals[lo] + (pos - lo) * (sorted_vals[hi] - sorted_vals[lo])
-
-
 def summarize_stratum8_k6(results_dir: Path) -> dict[int, dict[str, float]]:
-    """Compute mean hold throughput and hold p50 for Stratum 8 K=1 and K=10."""
+    """Compute mean hold throughput and hold p50 for Stratum 8 K=1 and K=10 via unified contract."""
     summary: dict[int, dict[str, float]] = {}
     for pool_size, run_ids in STRATUM8_RUNS.items():
         hold_tps = []
         hold_p50s = []
         for run_id in run_ids:
             k6_path = results_dir / f"run-50vus-{run_id}.json"
-            t0 = find_k6_t0(k6_path)
-            hold_durs: list[float] = []
-            with k6_path.open("r", encoding="utf-8") as handle:
-                for line in handle:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    rec = json.loads(line)
-                    if rec.get("metric") == "orders_duration" and rec.get("type") == "Point":
-                        t = parse_iso8601(rec["data"]["time"])
-                        rel = (t - t0).total_seconds()
-                        if 15.0 <= rel <= 45.0:
-                            hold_durs.append(float(rec["data"]["value"]))
-            hold_tps.append(len(hold_durs) / 30.0)
-            hold_p50s.append(percentile_linear(hold_durs, 0.50))
+            metrics = parse_k6_file(k6_path)
+            hold_tps.append(float(metrics["steady_throughput"]))
+            hold_p50s.append(float(metrics["steady_p50"]))
         summary[pool_size] = {
             "steady_tp": statistics.mean(hold_tps),
             "steady_p50": statistics.mean(hold_p50s),

@@ -14,6 +14,7 @@ import glob
 import json
 import os
 import re
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -382,8 +383,8 @@ def generate_markdown_report(manifest_records: list[dict], all_records: list[dic
     md.append("# Experimental Run Family Matrix & Configuration Divergence Audit")
     md.append("")
     md.append("**Document:** `docs/evidence-freeze/run-family-analysis.md`  ")
-    md.append("**Companion CSV:** [`run-family-matrix.csv`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/docs/evidence-freeze/run-family-matrix.csv)  ")
-    md.append("**Audited Codebase:** `/Users/mohamedhamed/Documents/virtual-thread-springs`  ")
+    md.append("**Companion CSV:** [`run-family-matrix.csv`](run-family-matrix.csv)  ")
+    md.append("**Audited Codebase:** `(repository root)`  ")
     md.append("**Audit Stage:** Stage 1.1 — Workstream 2 (Configuration Matrix & Reproducibility Audit)  ")
     md.append("**Date of Audit:** 2 November 2026  ")
     md.append("")
@@ -492,8 +493,8 @@ def generate_markdown_report(manifest_records: list[dict], all_records: list[dic
     md.append("- **Conditions:** `orders-held-pool-1` (3 trials), `orders-held-pool-10` (3 trials).")
     md.append("- **Scheduler:** `-Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1` (1 carrier).")
     md.append("- **Database Engine:** Embedded H2 with HikariCP 6.x datasource.")
-    md.append("- **Workload:** 50 closed-loop VUs, 55s (15s ramp, 30s steady hold, 10s ramp-down), `holdConnectionDuringDelay=true` ($T_{\\text{hold}} = 300\\text{ ms}$).")
-    md.append("- **Findings:** Verified pool saturation at Little's Law capacity ceiling ($X = K / T_{\\text{hold}}$). Pool size 1 capped throughput at $3.27\\text{ req/s}$ ($p50 \\approx 15,123\\text{ ms}$), saturating active connections at 1.0 and queueing 40–49 virtual threads. Pool size 10 scaled throughput to $32.60\\text{ req/s}$ ($p50 \\approx 1,431\\text{ ms}$). Zero `jdk.VirtualThreadPinned` events in companion JFR, confirming clean continuation parking during pool queue waits (`CLM-RQ2-03`).")
+    md.append("- **Workload:** 50 closed-loop VUs, 55s nominal (15s ramp, 30s constant-VU hold, 10s ramp-down), `holdConnectionDuringDelay=true` ($T_{\\text{lease}} \\approx 300\\text{ ms}$).")
+    md.append("- **Findings:** Verified pool saturation within Little's operational capacity bound ($X \\le K / E[T_{\\text{lease}}]$). Pool size 1 capped hold throughput at $3.27\\text{ req/s}$ (unified nearest-rank hold $p50 = 14,898.6\\text{ ms}$), saturating active connections at 1.0 and queueing 49 peak pending waiters. Pool size 10 scaled hold throughput to $32.60\\text{ req/s}$ (hold $p50 = 1,431.2\\text{ ms}$, peak pending 40). Zero qualifying `jdk.VirtualThreadPinned` events ($\\ge 20\\text{ ms}$) in companion active JFR recordings, alongside `jdk.ThreadPark` events (`CLM-RQ2-03`). Provenance caveat: manifests record HEAD commit `a3e70fd` while the held-connection code in `OrderService.java` was committed post-run in `0640be3`.")
     md.append("- **Status in Normalized Evidence:** Admitted in master claim ledger (`CLM-RQ2-03`); not included in initial 76-run normalized dashboard subset.")
     md.append("")
     md.append("#### 10. `java24-sync-repeat` & `java24-lock-repeat` (6 runs)")
@@ -581,15 +582,15 @@ def generate_markdown_report(manifest_records: list[dict], all_records: list[dic
     md.append("")
     md.append("Both the historical H2 (Stratum 4) and PostgreSQL (Stratum 7) pool sensitivity suites reported **nearly identical latencies and throughputs** between pool size 1 and pool size 10 (H2 mean 304–306 ms; PostgreSQL mean 308–312 ms).")
     md.append("")
-    md.append("Audit of [`OrderService.java`](file:///Users/mohamedhamed/Documents/virtual-thread-springs/src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L40-L48) reveals the historical root cause:")
+    md.append("Audit of [`OrderService.java`](../../src/main/java/com/thesis/virtualthreadsdemo/service/OrderService.java#L46-L84) reveals the historical root cause:")
     md.append("```java")
-    md.append("// In OrderService.java (Treatment A):")
+    md.append("// In OrderService.java (pre-acquisition control):")
     md.append("simulateSlowQuery(); // Thread.sleep(300) occurs HERE (no connection held!)")
     md.append("return jdbcTemplate.queryForList(\"SELECT * FROM orders\"); // Connection checked out for < 1 ms")
     md.append("```")
-    md.append("- **The Historical Defect (Treatment A):** In historical runs, the simulated 300 ms query latency occurred *before* acquiring a database connection from HikariCP. During the 300 ms delay, the virtual thread unmounted cleanly without holding a JDBC connection. The actual SQL query took $< 1\\text{ ms}$, leaving the pool $>98\\%$ idle even at pool size 1.")
-    md.append("- **The Stratum 8 Resolution (Treatment B):** To establish true pool saturation and investigate downstream bottleneck shift under virtual threads, the Two-Treatment Factorial Persistence Experiment (`java21-orders-persistence-contention`, Stratum 8, `CLM-RQ2-03`) introduced `holdConnectionDuringDelay=true` via Spring's `ConnectionCallback`. By holding the JDBC connection across the 300 ms delay, pool size 1 saturated at Little's Law capacity ceiling ($X = 3.27\\text{ req/s}$ with 49 queued virtual threads), while pool size 10 scaled throughput to $32.60\\text{ req/s}$. JFR telemetry confirmed 0 carrier pinning events throughout.")
-    md.append("- **Thesis Integration:** The dissertation frames this as a planned two-treatment factorial ablation: Treatment A confirms that virtual threads unmount cleanly during pre-acquisition pauses without holding database resources, while Treatment B proves that unpinning shifts the bottleneck from carrier threads to downstream connection pools when resources are actively held.")
+    md.append("- **Historical Pre-Acquisition Control (Stratum 7):** In historical runs, the simulated 300 ms query latency occurred *before* acquiring a database connection from HikariCP. During the 300 ms delay, the virtual thread unmounted cleanly without holding a JDBC connection. The actual SQL query took $< 1\\text{ ms}$, leaving the pool $>98\\%$ idle even at pool size 1.")
+    md.append("- **Within-Campaign Stratum 8 Scaling (`java21-orders-persistence-contention`, `CLM-RQ2-03`):** Holding the JDBC connection across the 300 ms delay (`holdConnectionDuringDelay=true` via Spring `ConnectionCallback`) scaled hold throughput within Stratum 8 from $3.27\\text{ req/s}$ ($K=1$, hold $p50 = 14,898.6\\text{ ms}$, peak pending 49) to $32.60\\text{ req/s}$ ($K=10$, hold $p50 = 1,431.2\\text{ ms}$, peak pending 40) under active JFR (`0` qualifying pinning events $\\ge 20\\text{ ms}$).")
+    md.append("- **Cross-Campaign Non-Factorial Segregation:** Stratum 7 (4-carrier Java 21.0.8 / k6 v1.7.1) and Stratum 8 (1-carrier Java 21.0.12.1 / k6 v2.3.0) differ in scheduler parallelism, JDK patch, k6 binary, and OS version; causal pool scaling is evaluated strictly **within Stratum 8** ($K=1$ vs. $K=10$), retaining Stratum 7 only as an unmatched historical reference.")
     md.append("")
     md.append("---")
     md.append("")
@@ -631,8 +632,9 @@ def main() -> int:
 
     all_records = manifest_records + docker_pg_records + [standalone_cpu_record]
 
-    # 4. Write CSV
-    write_csv(all_records, OUT_CSV)
+    # 4. Write CSV unless --md-only
+    if "--md-only" not in sys.argv:
+        write_csv(all_records, OUT_CSV)
 
     # 5. Write Markdown report
     generate_markdown_report(manifest_records, all_records, OUT_MD)

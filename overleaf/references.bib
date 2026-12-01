@@ -25,7 +25,7 @@
 
 % 1. Concurrency Foundations, Memory Models, and Synchronization
 @inproceedings{Bacon2001,
-  author    = {Bacon, David F. and Konuru, Ravi and Murthy, C. Harsha and Serrano, Mauricio J.},
+  author    = {Bacon, David F. and Konuru, Ravi and Murthy, Chet and Serrano, Mauricio J.},
   title     = {Thin Locks: Featherweight Synchronization for {Java}},
   booktitle = {Proceedings of the ACM SIGPLAN 1998 Conference on Programming Language Design and Implementation (PLDI '98)},
   pages     = {258--268},
@@ -148,8 +148,9 @@
   volume    = {10},
   number    = {1},
   pages     = {53--79},
-  year      = {1991},
-  doi       = {10.1145/146941.144444}
+  year      = {1992},
+  doi       = {10.1145/146941.146944},
+  note      = {Originally presented at SOSP '91 (Oct. 1991); journal issue Feb. 1992}
 }
 
 @book{Kleinrock1975,
@@ -235,7 +236,7 @@
 }
 
 @inproceedings{Bulej2017,
-  author    = {Stefan, Philipp and Hork{\'y}, Vojt{\v{e}}ch and Bulej, Lubom{\'i}r and T{\r{u}}ma, Petr},
+  author    = {Stefan, Petr and Hork{\'y}, Vojt{\v{e}}ch and Bulej, Lubom{\'i}r and T{\r{u}}ma, Petr},
   title     = {Unit Testing Performance in {Java} Projects: Are We There Yet?},
   booktitle = {Proceedings of the 8th ACM/SPEC on International Conference on Performance Engineering (ICPE '17)},
   pages     = {401--412},
@@ -285,8 +286,9 @@
   volume    = {28},
   number    = {1},
   pages     = {13},
-  year      = {2022},
-  doi       = {10.1007/s10664-022-10247-x}
+  year      = {2023},
+  doi       = {10.1007/s10664-022-10247-x},
+  note      = {Published online 28 Nov. 2022; Vol. 28 issue Jan. 2023}
 }
 
 @book{Wohlin2012,
@@ -301,14 +303,14 @@
 % 4. OpenJDK Specifications and HotSpot Runtime Mechanics
 @misc{HotSpotSource,
   author       = {{OpenJDK}},
-  title        = {{OpenJDK HotSpot Virtual Machine Source Code (Branch: jdk-21.0.8-ga)}},
-  howpublished = {\url{https://github.com/openjdk/jdk21u}},
-  year         = {2024},
-  note         = {Specifically: continuationFreeze.cpp, continuation.cpp, and jvmtiThreadState.cpp}
+  title        = {{OpenJDK HotSpot Virtual Machine and Core Libraries Source Code (Tag: jdk-21.0.8-ga)}},
+  howpublished = {\url{https://github.com/openjdk/jdk21u/tree/jdk-21.0.8-ga}},
+  year         = {2025},
+  note         = {Tag jdk-21.0.8-ga (July 2025); specifically src/hotspot/share/runtime/continuationFreezeThaw.cpp, continuation.cpp, src/hotspot/share/prims/jvmtiThreadState.cpp, VirtualThread.java, and AbstractQueuedSynchronizer.java}
 }
 
 @misc{JEP425,
-  author       = {Pressler, Ron},
+  author       = {Pressler, Ron and Bateman, Alan},
   title        = {{JEP 425: Virtual Threads (Preview)}},
   howpublished = {\url{https://openjdk.org/jeps/425}},
   year         = {2022},
@@ -316,7 +318,7 @@
 }
 
 @misc{JEP436,
-  author       = {Pressler, Ron},
+  author       = {Pressler, Ron and Bateman, Alan},
   title        = {{JEP 436: Virtual Threads (Second Preview)}},
   howpublished = {\url{https://openjdk.org/jeps/436}},
   year         = {2023},
@@ -324,7 +326,7 @@
 }
 
 @misc{JEP444,
-  author       = {Pressler, Ron},
+  author       = {Pressler, Ron and Bateman, Alan},
   title        = {{JEP 444: Virtual Threads}},
   howpublished = {\url{https://openjdk.org/jeps/444}},
   year         = {2023},
@@ -340,11 +342,11 @@
 }
 
 @misc{JEP491,
-  author       = {Pressler, Ron},
+  author       = {Mateo, Patricio Chilano and Bateman, Alan},
   title        = {{JEP 491: Synchronize Virtual Threads without Pinning}},
   howpublished = {\url{https://openjdk.org/jeps/491}},
-  year         = {2024},
-  note         = {Delivered in JDK 24}
+  year         = {2025},
+  note         = {Delivered in JDK 24 GA (March 2025); JEP created 2024}
 }
 
 @misc{JEP506,
@@ -352,7 +354,7 @@
   title        = {{JEP 506: Scoped Values}},
   howpublished = {\url{https://openjdk.org/jeps/506}},
   year         = {2025},
-  note         = {Planned for JDK 25}
+  note         = {Delivered in JDK 25 GA (September 2025)}
 }
 
 @book{JLS21,
@@ -383,7 +385,7 @@
 
 % 5. Modern Server Runtimes, Frameworks, and Empirical Comparisons
 @inproceedings{Beronivc2021,
-  author    = {Beroni{\'c}, Danijel and Mihaljevi{\'c}, Branko and Radovan, Aleksander},
+  author    = {Beroni{\'c}, Dora and Pufek, Paula and Mihaljevi{\'c}, Branko and Radovan, Aleksander},
   title     = {On Analyzing Virtual Threads---A Structured Concurrency Model for Scalable Applications on the {JVM}},
   booktitle = {2021 44th International Convention on Information, Communication and Electronic Technology (MIPRO)},
   pages     = {1684--1689},
@@ -394,7 +396,7 @@
 }
 
 @article{Charlak2026,
-  author    = {Brzezi{\'n}ski, Jakub and Charlak, Daniel and Kozie{\l}, Grzegorz},
+  author    = {Charlak, Daniel and Brzezi{\'n}ski, Jakub and Kozie{\l}, Grzegorz},
   title     = {Comparative Analysis of Reactive Programming and {Java} Virtual Threads},
   journal   = {Journal of Computer Sciences Institute},
   volume    = {39},
@@ -423,21 +425,25 @@
 }
 
 @inproceedings{Likus2025,
-  author    = {Liku{\'s}, Patryk and Kru{\.z}el, Filip},
+  author    = {Likus, Patryk and Kru{\.z}el, Filip},
   title     = {Analysis of Virtual Threads in {Spring} Applications},
-  booktitle = {Proceedings of the 39th ECMS International Conference on Modelling and Simulation (ECMS 2025)},
+  booktitle = {Communications of the ECMS, Volume 39 (Proceedings of the 39th ECMS International Conference on Modelling and Simulation)},
   pages     = {555--561},
   publisher = {European Council for Modelling and Simulation},
   year      = {2025},
   doi       = {10.7148/2025-0555}
 }
 
-@inproceedings{Lea2005AQS,
-  author = {Lea, Doug},
-  title = {The {java.util.concurrent} Synchronizer Framework},
-  booktitle = {Workshop on Concurrency and Synchronization in Java Programs},
-  year = {2004},
-  url = {https://gee.cs.oswego.edu/dl/papers/aqs.pdf}
+@article{Lea2005AQS,
+  author  = {Lea, Doug},
+  title   = {The \texttt{java.util.concurrent} Synchronizer Framework},
+  journal = {Science of Computer Programming},
+  volume  = {58},
+  number  = {3},
+  pages   = {293--309},
+  year    = {2005},
+  doi     = {10.1016/j.scico.2005.03.007},
+  url     = {https://gee.cs.oswego.edu/dl/papers/aqs.pdf}
 }
 
 @inproceedings{Navarro2023,
@@ -454,16 +460,16 @@
 % 6. Enterprise Software Architecture, Database Pooling, and Testbed Harnesses
 @misc{GrafanaK6,
   author       = {{Grafana Labs}},
-  title        = {k6 Load Testing Documentation: Closed-Loop Virtual Users, Iteration Models, Metric Thresholds, and JSON Lines Telemetry (v1.7.1)},
+  title        = {k6 Load Testing Documentation: Closed-Loop Virtual Users, Iteration Models, Metric Thresholds, and JSON Lines Telemetry (v1.7.1 / v2.3.0)},
   howpublished = {\url{https://k6.io/docs/}},
-  year         = {2024}
+  year         = {2026}
 }
 
 @misc{HikariCPReference,
   author       = {Wooldridge, Brett},
   title        = {{HikariCP: Downstream Connection Pool Sizing and Optimization Guidelines (v6.3.3)}},
   howpublished = {\url{https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing}},
-  year         = {2023}
+  year         = {2025}
 }
 
 @misc{SpringReference,
@@ -471,8 +477,9 @@
   title        = {{Spring Boot Reference Documentation: Virtual Threads and Web Applications (v3.5.12)}},
   publisher    = {Broadcom},
   address      = {Palo Alto, CA},
-  howpublished = {\url{https://docs.spring.io/spring-boot/docs/3.5.12/reference/html/}},
-  year         = {2024}
+  howpublished = {\url{https://docs.spring.io/spring-boot/3.5/reference/index.html}},
+  year         = {2026},
+  note         = {v3.5.12 Maven artifact evaluated; see /features/spring-application.html for virtual threads configuration}
 }
 
 @misc{TomcatReference,
@@ -481,7 +488,8 @@
   publisher    = {The Apache Software Foundation},
   address      = {Forest Hill, MD},
   howpublished = {\url{https://tomcat.apache.org/tomcat-10.1-doc/}},
-  year         = {2024}
+  year         = {2026},
+  note         = {Embedded v10.1.52 resolved via Maven POM; online documentation URL tracks rolling 10.1.x releases}
 }
 
 @inproceedings{SpringHelidon2026,

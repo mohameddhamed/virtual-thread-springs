@@ -595,9 +595,9 @@ with tab4:
 
     # 1. Mutex Saturation Calculator
     with calc_sub1:
-        st.subheader("Mutex Serialization Saturation Calculator (Amdahl's Law)")
+        st.subheader("Mutex Serialization Saturation Calculator (Single-Server Bound)")
         st.markdown(
-            "When a critical section serializes requests, maximum throughput is strictly capped by "
+            "When a critical section serializes requests, maximum throughput is bounded by single-server capacity "
             "$\\mu = 1 / T_{\\text{critical}}$, regardless of whether `synchronized` or `ReentrantLock` is used."
         )
 
@@ -610,7 +610,7 @@ with tab4:
         demand_calc = calculate_service_demand_capacity(service_demand_ms=sl_crit_ms, concurrent_vus=sl_vus)
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Amdahl Theoretical Ceiling", f"{demand_calc['max_throughput_rps']:.2f} req/s")
+        m1.metric("Single-Server Ceiling", f"{demand_calc['max_throughput_rps']:.2f} req/s")
         m2.metric("Achieved Closed-Loop TP", f"{demand_calc['achieved_throughput_rps']:.2f} req/s")
         m3.metric("Expected Response Time", f"{demand_calc['expected_latency_ms']:.1f} ms")
         m4.metric("Bottleneck Saturation", f"{demand_calc['saturation_ratio'] * 100:.1f} %")
@@ -635,7 +635,7 @@ with tab4:
         fig_mutex.add_trace(go.Scatter(
             x=[1, 100],
             y=[demand_calc["max_throughput_rps"], demand_calc["max_throughput_rps"]],
-            name=f"Amdahl Capacity Ceiling ({demand_calc['max_throughput_rps']:.2f} req/s)",
+            name=f"Single-Server Capacity Ceiling ({demand_calc['max_throughput_rps']:.2f} req/s)",
             line=dict(color=PALETTE["accent_red"], width=1.5, dash="dash"),
             yaxis="y1",
         ))
@@ -1095,9 +1095,9 @@ with tab7:
 
     # Verification Checklist (§7.5.2)
     st.subheader("Dual-Window Verification Protocol Checklist (§7.5.2 / CLM-METH-02)")
-    chk1 = st.checkbox("Window Isolation: Ramp-up [0, 15s] strictly isolated from steady-state hold window [15, 45s].", value=True)
+    chk1 = st.checkbox("Window Isolation: Ramp-up [0, 15s] isolated from constant-VU hold window [15, 45s] (not steady-state proof).", value=True)
     chk2 = st.checkbox("Zero HTTP Defect Rate: Verify HTTP 5xx error rate remains strictly at 0.000%.", value=True)
-    chk3 = st.checkbox("Carrier CPU Telemetry: Steady-state carrier CPU reflects active execution rather than idle wait-queue captivity.", value=True)
+    chk3 = st.checkbox("Carrier CPU Telemetry: Constant-VU hold carrier CPU reflects active execution rather than idle wait-queue captivity.", value=True)
     chk4 = st.checkbox("HikariCP Pool Health: No connection acquisition timeouts or runaway pending queue escalations.", value=True)
     chk5 = st.checkbox("Heap Retention Audit: MAT / JProfiler heap dump confirms ThreadLocalMap objects do not accumulate.", value=True)
 

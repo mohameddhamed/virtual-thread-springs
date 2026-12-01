@@ -311,10 +311,15 @@ mv "$MANIFEST_TMP" "$MANIFEST_FILE"
 
 # ─── Stop the app ────────────────────────────────────────────────────────────
 echo ""
-echo "🛑  Stopping app (PID $APP_PID)..."
-kill $APP_PID
-wait $APP_PID 2>/dev/null || true
-echo "    Done."
+if ! kill -0 "$APP_PID" 2>/dev/null; then
+  wait "$APP_PID" || APP_EXIT_STATUS=$?
+  echo "⚠️  App exited unexpectedly prior to harness shutdown (exit status: ${APP_EXIT_STATUS:-nonzero})." >&2
+else
+  echo "🛑  Stopping healthy app (PID $APP_PID)..."
+  kill "$APP_PID"
+  wait "$APP_PID" 2>/dev/null || true
+  echo "    Done."
+fi
 
 # ─── JFR summary ─────────────────────────────────────────────────────────────
 if [ "$RUN_JFR" = true ] && [ -f "$JFR_RECORDING" ]; then

@@ -16,7 +16,7 @@ To prevent narrative inflation and ensure defensibility during thesis examinatio
 
 ### 1.1 The Five Epistemic Categories
 * **`[MEASURED]`**: Directly observed and quantified via instrumented benchmark telemetry, raw k6 JSON lines, or JFR event streams from valid repository executions.
-* **`[DERIVED]`**: Mathematically or statistically computed from measured data using documented, reproducible formulas (e.g., steady-state filtering, Little's Law estimations, dispersion metrics).
+* **`[DERIVED]`**: Mathematically or statistically computed from measured data using documented, reproducible formulas (e.g., constant-VU hold-window filtering, Little's operational capacity estimations, sample dispersion metrics).
 * **`[INTERPRETED]`**: Causal or architectural explanations of *why* observed phenomena occurred, derived by linking measured outcomes to HotSpot C++ mechanics, OS kernel behavior, or framework specifications.
 * **`[EXTERNALLY SUPPORTED]`**: Established by official OpenJDK JEPs, HotSpot source code, vendor specifications, RFCs, or peer-reviewed literature, rather than local project measurements.
 * **`[NOT ESTABLISHED]`**: Hypotheses, common beliefs, or pilot questions that local experimental evidence cannot substantiate or which local evidence actively refutes.
@@ -30,7 +30,7 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 * **Stratum 5 (12 executions)**: Stratified 8-Carrier Historical Baseline Matrix (`java21-synchronization-20261008-repeated`). Apple M1 unconstrained 8-carrier baseline.
 * **Stratum 6 (27 executions)**: Exploratory, Pilot, and Standalone Diagnostic Executions (8 lock/semaphore pilots, 1 Zulu baseline check, 17 historical Oct 8 pilots, and 1 standalone CPU control).
 * **Stratum 7 (13 executions)**: Excluded, Defective, or Construct-Flawed Executions (6 H2 pool sensitivity, 6 Docker PostgreSQL, and 1 aborted run 142557).
-* **Stratum 8 (6 executions)**: Two-Treatment Factorial Relational Persistence Ablation (`java21-orders-persistence-contention`, 3 Pool 1 trials + 3 Pool 10 trials under 50 VUs with Actuator pool telemetry and JFR recording).
+* **Stratum 8 (6 executions)**: Within-Campaign Held-Connection Persistence Scaling (`java21-orders-persistence-contention`, 3 Pool 1 trials + 3 Pool 10 trials under 50 VUs, Java 21.0.12.1, with Actuator pool telemetry and JFR recording).
 
 ---
 
@@ -63,7 +63,7 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 * **Raw Evidence Artifacts:**
   * Results: `results/run-10vus-20261015-142646.json`, `run-10vus-20261015-142750.json`, `run-10vus-20261015-142854.json`
   * Script: `scripts/recalculate_metrics.py`
-* **Analysis & Verification:** Measured steady-state throughput is $1.967\text{ req/s}$ ($X_{\text{steady}} = 59 / 30.0\text{s}$), with steady-state median latency of $4966.72\text{ ms}$. Derived upper bound from 500 ms mutual exclusion is $1 / 0.500\text{s} = 2.000\text{ req/s}$.
+* **Analysis & Verification:** Constant-VU hold throughput: `synchronized` = $1.967\text{ req/s}$ ($X_{\text{hold}} = 59 / 30.0\text{s}$), mean hold p50 = $4966.72\text{ ms}$. Single-server capacity ceiling $\mu = 1 / 0.500\text{s} = 2.000\text{ req/s}$.
 * **Boundaries & Limitations:** Specific to single-carrier scheduler constraint. Does not represent unconstrained multi-core throughput where additional carriers remain unpinned.
 * **Thesis Destination:** Chapter 5 (Section 5.2), Chapter 6 (Section 6.1).
 * **Admission Decision:** **Admit as Primary Quantitative Finding.**
@@ -84,29 +84,29 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 
 ---
 
-### `CLM-RQ1-04`: Decoupling of Carrier Unpinning from Application Serialization (Core Thesis Thesis)
-* **Exact Proposition:** Eliminating monitor pinning by refactoring to `ReentrantLock` does not eliminate application-level serialization: under an identical 500 ms in-memory critical section, throughput remains constrained to $\approx 1.96\text{ req/s}$ and median latency remains $\approx 4976\text{ ms}$, identical within $0.5\%$ to the synchronized treatment.
+### `CLM-RQ1-04`: Decoupling of Carrier Unpinning from Critical-Section Serialization
+* **Exact Proposition:** Eliminating qualifying monitor pinning events ($\ge 20\text{ ms}$) by refactoring to `ReentrantLock` does not remove application-level serialization: under an identical 500 ms in-memory critical section, constant-VU hold throughput remains similar ($1.967$ vs. $1.956\text{ req/s}$; $177$ vs. $176$ hold completions across three trials, consistent with single-server bound $\mu = 1/D = 2.0\text{ req/s}$).
 * **Epistemic Class:** `[MEASURED]` + `[INTERPRETED]`
 * **Evidence Stratum:** **Stratum 1** (`java21-primary-repeat`).
 * **Experimental Conditions:** JDK 21.0.8, `parallelism=1`, 10 VUs, comparing `payments-synchronized` vs. `payments-reentrant-lock`.
 * **Raw Evidence Artifacts:**
   * Metrics CSV: `docs/evidence-freeze/metric-recalculations.csv` (rows 10 and 11).
-  * Report: `docs/evidence-freeze/metric-recalculation-audit.md#L182-L215`.
-* **Analysis & Verification:** Steady-state throughput: `synchronized` = $1.967\text{ req/s}$ vs. `reentrant-lock` = $1.956\text{ req/s}$ ($\Delta = 0.56\%$). Steady-state p50: `synchronized` = $4966.72\text{ ms}$ vs. `reentrant-lock` = $4981.76\text{ ms}$ ($\Delta = 0.31\%$).
-* **Boundaries & Limitations:** Governed by Amdahl's Law (1967) and queueing theory. When the critical section duration ($500\text{ ms}$) dominates the request lifecycle, the bottleneck is mutual exclusion, not carrier thread availability.
-* **Thesis Destination:** Chapter 5 (Section 5.3), Chapter 6 (Section 6.1.2), Chapter 8 (Discussion).
+  * Report: `docs/evidence-freeze/metric-recalculation-audit.md`
+* **Analysis & Verification:** Constant-VU hold throughput: `synchronized` = $1.967\text{ req/s}$ vs. `reentrant-lock` = $1.956\text{ req/s}$ ($0.56\%$ point-estimate difference, not a claim of statistical equivalence). Hold-window p50 mean: `synchronized` = $4966.72\text{ ms}$ vs. `reentrant-lock` = $4981.76\text{ ms}$.
+* **Boundaries & Limitations:** Governed by single-server queueing capacity $\mu = 1/D$ (distinct from Amdahl's parallel speedup formula). When the critical section duration ($500\text{ ms}$) dominates execution time, the bottleneck is mutual exclusion, not carrier thread availability.
+* **Thesis Destination:** Chapters 1, 3, 6, 7.
 * **Admission Decision:** **Admit as Primary Central Contribution.**
 
 ---
 
-### `CLM-RQ1-05`: Non-Fair Barging Signature in ReentrantLock Dispersion
-* **Exact Proposition:** While median latency is identical between `synchronized` and `ReentrantLock`, `ReentrantLock` exhibits a wider within-treatment latency dispersion (spread $\approx 16\text{--}30\text{ ms}$, stdev $\approx 13\text{--}18\text{ ms}$) than `synchronized` (spread $\le 7.4\text{ ms}$, stdev $\le 3.6\text{ ms}$), reflecting non-fair queue barging in Java's `AbstractQueuedSynchronizer` (AQS).
+### `CLM-RQ1-05`: Descriptive Dispersion Across Trial Hold Medians (`ReentrantLock` vs. `synchronized`)
+* **Exact Proposition:** Across $N=3$ process repetitions under `parallelism=1`, `ReentrantLock` exhibits wider descriptive dispersion across trial hold-window medians ($\Delta = 29.19\text{ ms}$, sample SD $s = 16.34\text{ ms}$) than `synchronized` ($\Delta = 1.49\text{ ms}$, sample SD $s = 0.82\text{ ms}$), consistent with non-fair lock scheduling mechanics in `AbstractQueuedSynchronizer` (`NonfairSync`).
 * **Epistemic Class:** `[DERIVED]` + `[INTERPRETED]`
 * **Evidence Stratum:** **Stratum 1** (`java21-primary-repeat`).
 * **Experimental Conditions:** JDK 21.0.8, `parallelism=1`, 10 VUs, $N=3$ process repetitions.
 * **Raw Evidence Artifacts:** `docs/evidence-freeze/metric-recalculations.csv`, `scripts/recalculate_metrics.py`.
-* **Analysis & Verification:** Calculated standard deviations across steady-state trials. Confirmed via OpenJDK source inspection of `ReentrantLock` default non-fair sync constructor (`NonfairSync`).
-* **Boundaries & Limitations:** Derived from $N=3$ process runs per condition. Represents qualitative behavioral signature of AQS barging, not an asymptotic distribution proof.
+* **Analysis & Verification:** Computed sample SD $s$ across $N=3$ run medians. Note: both `NonfairSync` and HotSpot intrinsic monitors are non-fair; run medians do not trace individual request lock-acquisition orders.
+* **Boundaries & Limitations:** Derived strictly as descriptive engineering dispersion over $N=3$ run medians, not request-level barging causality or contrast with strict FIFO execution.
 * **Thesis Destination:** Chapter 5 (Section 5.3), Chapter 6 (Section 6.1.3).
 * **Admission Decision:** **Admit with Explicit Methodological Qualification ($N=3$).**
 
@@ -177,23 +177,21 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 
 ---
 
-### `CLM-RQ2-03`: Two-Treatment Factorial Relational Persistence Ablation & Downstream Bottleneck Shift Law
-* **Exact Proposition:** In relational database access under virtual threads:
-  1. *Treatment A (Control Baseline, Strata 4 & 7):* When delay occurs prior to JDBC acquisition ($T_{\text{hold}} < 0.1\text{ ms}$), the connection pool is $>98\%$ idle ($L_{\text{pool}} \approx 0.0125$), testing virtual thread sleep unmounting rather than pool contention.
-  2. *Treatment B (Active Contention, Stratum 8):* When connection is held across blocking delay via `ConnectionCallback` ($T_{\text{hold}} = 0.300\text{ s}$), carrier threads unmount cleanly without pinning (strictly 0 `jdk.VirtualThreadPinned` events in JFR; idle carrier CPU $2\%\text{--}8\%$), but application throughput is strictly capped by pool size and Little's Law ($X_{\text{max}} = K / T_{\text{hold}}$). Pool size 1 caps throughput at $3.27\text{ req/s}$ across all three trials ($\sigma = 0.00\text{ req/s}$) with $p50 = 15,123.0\text{ ms}$; pool size 10 scales throughput $9.97\times$ to $32.60\text{ req/s} \pm 0.06\text{ req/s}$ with $p50 = 1,431.3\text{ ms}$, queueing 40–49 virtual threads with 0 timeouts.
+### `CLM-RQ2-03`: Within-Campaign Stratum 8 Persistence Pool Scaling & Historical Reference
+* **Exact Proposition:** Within Stratum 8 (Java 21.0.12.1, `parallelism=1`, 50 VUs, connection-held delay via `ConnectionCallback`, $T_{\text{lease}} \approx 0.300\text{ s}$), active JFR (`profile.jfc`) records 0 qualifying pinning events ($\ge 20\text{ ms}$) alongside active `jdk.ThreadPark` events, while throughput obeys Little's operational pool capacity bound ($X \le K / E[T_{\text{lease}}]$). Pool size $K=1$ yields $3.27\text{ req/s}$ hold throughput ($3.26\text{ req/s}$ whole-run over $T_{\text{obs}} \approx 65.3\text{ s}$, nearest-rank hold $p50 = 14,898.6\text{ ms}$, peak pending 49); expanding to $K=10$ scales hold throughput to $32.60\text{ req/s}$ (hold $p50 = 1,431.2\text{ ms}$, peak pending 40, 0 timeouts). Historical Stratum 7 pre-acquisition runs (4-carrier H2 and container PostgreSQL) are retained strictly as unmatched non-factorial controls.
 * **Epistemic Class:** `[MEASURED]` + `[DERIVED]` + `[INTERPRETED]`
-* **Evidence Stratum:** **Stratum 4**, **Stratum 7** (Treatment A) & **Stratum 8** (Treatment B).
-* **Experimental Conditions:** Local H2 & Docker PostgreSQL for Treatment A; Local H2, 50 VUs, HikariCP max pool sizes 1 vs. 10 with companion JFR and Actuator pool telemetry for Treatment B.
+* **Evidence Stratum:** **Stratum 8** (`java21-orders-persistence-contention`, causal scaling within campaign) with historical **Stratum 7** non-matched reference.
+* **Experimental Conditions:** Java 21.0.12.1, 1-carrier, 50 VUs, k6 v2.3.0, embedded H2 + HikariCP 6.3.3 (`K=1` vs. `K=10` sequentially executed with `--no-build`; source committed post-run in `0640be3`).
 * **Raw Evidence Artifacts:**
   * Source Code: `src/main/java/.../OrderService.java` (`holdConnectionDuringDelay`), `pom.xml` (`spring-boot-starter-actuator`)
-  * Run manifests: `results/run-manifest-20261110-160949.json`, `run-manifest-20261110-161109.json`, `run-manifest-20261110-161227.json` (Pool 1); `results/run-manifest-20261110-161344.json`, `run-manifest-20261110-161451.json`, `run-manifest-20261110-161559.json` (Pool 10)
-  * JFR recordings: `results/jfr/recording-20261110-160949.jfr` through `recording-20261110-161559.jfr` (6 binary recordings)
+  * Run manifests: `results/run-manifest-20261110-160949.json`, `results/run-manifest-20261110-161109.json`, `results/run-manifest-20261110-161227.json` (Pool 1); `results/run-manifest-20261110-161344.json`, `results/run-manifest-20261110-161451.json`, `results/run-manifest-20261110-161559.json` (Pool 10)
+  * JFR recordings: `results/jfr/recording-20261110-160949.jfr` through `recording-20261110-161559.jfr` (6 active recordings)
   * Telemetry: `results/pool-telemetry-20261110-*.csv` and `results/telemetry-20261110-*.csv` (6 pool telemetry CSVs, 6 process telemetry CSVs)
   * Forensic Report: `docs/evidence-freeze/forensic-investigations.md` & `docs/evidence-freeze/discrepancy-register.md#DISC-07`
-* **Analysis & Verification:** Little's Law theoretical capacity $\mu = K / T_{\text{hold}} = 1 / 0.300 = 3.33\text{ req/s}$ for Pool 1 and $33.33\text{ req/s}$ for Pool 10 matches empirical throughput ($3.27\text{ req/s}$ and $32.60\text{ req/s}$). Zero JFR pinning events confirm virtual threads unmount cleanly via `LockSupport.parkNanos()` in HikariCP 6.x `ConcurrentBag`.
-* **Boundaries & Limitations:** Closed-loop concurrency ($N=50\text{ VUs}$, $Z=0.100\text{ s}$) with in-process HikariCP 6.x and embedded H2. Open-loop arrival bursts and multi-node distributed database scaling require target calibration.
-* **Thesis Destination:** Chapter 1 (Section 1.3.2), Chapter 3 (Section 3.8.2), Chapter 4 (Section 4.4.2), Chapter 5 (Section 5.8), Chapter 6 (Section 6.2.2), Chapter 7 (Section 7.3 Rule 3), Chapter 8 (Section 8.2), Chapter 9 (Section 9.1.2).
-* **Admission Decision:** **Admitted as Two-Treatment Factorial Finding (Ablation Control + Active Persistence Contention).**
+* **Analysis & Verification:** Operational ceilings $K / 0.300\text{ s} = 3.333\text{ req/s}$ ($K=1$) and $33.333\text{ req/s}$ ($K=10$) exceed/bound measured $3.27$ and $32.60\text{ req/s}$. Unmounting is inferred from HikariCP/AQS `LockSupport.park()` mechanics alongside active `jdk.ThreadPark` events (`1,283–2,326` events per Stratum 8 JFR).
+* **Boundaries & Limitations:** Closed-loop concurrency ($N=50\text{ VUs}$, $Z=0.100\text{ s}$) on local H2; Stratum 7 and 8 are NOT crossed as a matched factorial design due to JDK/k6/carrier differences, and manifests reference pre-`0640be3` HEAD `a3e70fd`.
+* **Thesis Destination:** Chapters 1, 3, 4, 5, 6, 7, 8.
+* **Admission Decision:** **Admitted Within-Campaign Stratum 8 Scaling Finding (Stratum 7 Historical Ref. Non-Matched).**
 
 ---
 
@@ -274,17 +272,17 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 ---
 
 ### `CLM-METH-02`: Dual-Window Metric Sensitivity & Ramp-Up Inflection
-* **Exact Proposition:** For mutual exclusion bottlenecks (`/payments`), whole-run (55s) vs. hold-window (15–45s) throughput differs by $< 0.8\%$; however, for ramp-sensitive or unsaturated workloads (`platform-synchronized`), whole-run median latency (~3920 ms) under-reports steady-state equilibrium latency (~4930 ms) by $25.8\%$ due to requests completed during the 15s ramp-up slope.
+* **Exact Proposition:** For mutual exclusion bottlenecks (`/payments`), whole-run observed-span ($0.2478\%$) and nominal 55.0 s sensitivity ($0.7645\%$) throughputs stay close to 30 s constant-VU hold throughput (`run-10vus-20261008-142445`); however, for ramp-sensitive workloads (`platform-synchronized`), whole-run median latency ($3,917.56\text{ ms}$) under-reports constant-VU hold median latency ($4,931.24\text{ ms}$, $-20.56\%$ shortfall; $+25.87\%$ hold-over-whole).
 * **Epistemic Class:** `[MEASURED]` + `[DERIVED]`
 * **Evidence Stratum:** **Stratum 1** & **Stratum 5** (`metric-recalculations.csv`).
-* **Experimental Conditions:** 10 VUs, 15s ramp-up, 30s hold, 10s ramp-down.
+* **Experimental Conditions:** 10 VUs, 15s ramp-up, 30s constant-VU hold, 10s ramp-down.
 * **Raw Evidence Artifacts:**
   * Recalculations: `docs/evidence-freeze/metric-recalculations.csv#L10-L16`
-  * Recalculation Audit: `docs/evidence-freeze/metric-recalculation-audit.md#L110-L165`
-* **Analysis & Verification:** Calculated unrounded metrics. Resolved previous reporting error: throughput delta on run `142445` is **0.2478%** using observed elapsed time (**0.7645%** with the nominal 55-second denominator), while the p50 latency delta is **0.1820%**.
-* **Boundaries & Limitations:** Requires mandatory side-by-side reporting in Chapter 5. Hold window is qualified as a derived metric, not an unconditional steady-state proof.
-* **Thesis Destination:** Chapter 3 (Section 3.8), Chapter 5 (Section 5.1).
-* **Admission Decision:** **Admit as Methodological Mandate.**
+  * Recalculation Audit: `docs/evidence-freeze/metric-recalculation-audit.md`
+* **Analysis & Verification:** Exact unrounded reconciliation on run `142445`: throughput delta is **0.2478%** using observed elapsed time (**0.7645%** with the nominal 55-second denominator), while nearest-rank p50 latency delta is **0.1820%**.
+* **Boundaries & Limitations:** Always report whole-run observed span alongside constant-VU hold window (`15–45s`); hold interval is not a JVM steady-state proof (`Traini2022`).
+* **Thesis Destination:** Chapters 4 and 6.
+* **Admission Decision:** **Admit as Methodological Protocol.**
 
 ---
 
@@ -374,19 +372,19 @@ All 125 physical executions (+1 schema template) in the repository are strictly 
 | `CLM-RQ1-01` | `[MEASURED]` | Stratum 1 & 5 | Java 21 `synchronized` produces pinning events | **Admitted (Primary)** |
 | `CLM-RQ1-02` | `[MEASURED]`+`[DERIVED]` | Stratum 1 | 1-carrier pool starves under 500ms lock; TP $\le 2.0$ | **Admitted (Primary)** |
 | `CLM-RQ1-03` | `[MEASURED]` | Stratum 1 | `ReentrantLock` eliminates JFR pinning events | **Admitted (Primary)** |
-| `CLM-RQ1-04` | `[MEASURED]`+`[INTERPRETED]` | Stratum 1 | Unpinning $\neq$ unserializing; TP identical (~1.96 req/s) | **Admitted (Core Thesis)** |
-| `CLM-RQ1-05` | `[DERIVED]`+`[INTERPRETED]` | Stratum 1 | AQS non-fair barging increases ReentrantLock dispersion | **Admitted (Qualified N=3)** |
-| `CLM-RQ1-06` | `[MEASURED]`+`[EXT_SUPP]` | Stratum 2 | Java 24 JEP 491 eliminates monitor pinning | **Admitted (Supporting)** |
-| `CLM-RQ1-07` | `[EXT_SUPP]`+`[INTERP]` | External / Spec | HotSpot never compensated pinning with extra carriers | **Admitted (Corrective)** |
-| `CLM-RQ2-01` | `[MEASURED]`+`[INTERPRETED]` | Stratum 3 | JNI `nanosleep` starves carrier; 0 JFR pinning events | **Admitted (Primary)** |
-| `CLM-RQ2-02` | `[MEASURED]` | Stratum 3 | Steady-state JNI CPU is ~1.0%, not 100% | **Admitted (Corrective)** |
-| `CLM-RQ2-03` | `[MEASURED]`+`[DERIVED]` | Stratum 4, 7 & 8 | Two-treatment persistence ablation: carrier unpinning verified; TP capped by pool size ($X_{\text{max}} = K / T_{\text{hold}}$) | **Admitted (Two-Treatment Empirical)** |
+| `CLM-RQ1-04` | `[MEASURED]`+`[INTERPRETED]` | Stratum 1 | Unpinning $\neq$ unserializing; similar hold TP ($1.967$ vs. $1.956\text{ req/s}$) | **Admitted (Core Thesis)** |
+| `CLM-RQ1-05` | `[DERIVED]`+`[INTERPRETED]` | Stratum 1 | Non-fair lock scheduling dispersion ($s = 16.34$ vs. $0.82\text{ ms}$) | **Admitted (Qualified N=3)** |
+| `CLM-RQ1-06` | `[MEASURED]`+`[EXT_SUPP]` | Stratum 2 | Java 24 JEP 491 eliminates qualifying monitor pins ($\ge 20\text{ ms}$) | **Admitted (Supporting)** |
+| `CLM-RQ1-07` | `[EXT_SUPP]`+`[INTERP]` | External / Spec | Single-carrier pin exhaustion at configured `maxPoolSize=1` | **Admitted (Corrective)** |
+| `CLM-RQ2-01` | `[MEASURED]`+`[INTERPRETED]` | Stratum 3 | JNI `nanosleep` occupies carrier; 0 qualifying JFR pins ($\ge 20\text{ ms}$) | **Admitted (Primary)** |
+| `CLM-RQ2-02` | `[MEASURED]` | Stratum 3 | JNI JVM CPU $1.06\%$ (Java 21.0.8) / $1.04\%$ (all 9), not 100\% | **Admitted (Corrective)** |
+| `CLM-RQ2-03` | `[MEASURED]`+`[DERIVED]` | Stratum 8 (Ref: S7) | Within-campaign pool scaling (K=1 vs K=10) obeys Little's bound ($X \le K / E[T_{\text{lease}}]$); active JFR 0 qual. pins | **Admitted Within-Campaign (Stratum 8)** |
 | `CLM-RQ2-04` | `[MEASURED]`+`[EXT_SUPP]` | Config Audit | Local H2 configuration fallback; H2 defaulted | **Admitted (Defect Qual.)** |
 | `CLM-RQ2-05` | `[MEASURED]`+`[NOT_EST]` | Stratum 7 | Docker PG k6 runs admitted; PG JFR pinning unestablished | **Admitted (Bounded k6)** |
 | `CLM-RQ2-06` | `[EXT_SUPP]`+`[MEASURED]` | Maven Audit | PostgreSQL driver 42.7.10 exceeds safe 42.6.0 threshold | **Admitted (Spec/Audit)** |
 | `CLM-RQ2-07` | `[EXT_SUPP]`+`[INTERP]` | Code / JEP 444 | ThreadLocal unbounded allocation memory bloat risk | **Admitted (Guidance)** |
 | `CLM-METH-01` | `[MEASURED]`+`[INTERPRETED]` | Strata 1, 3, 4 | `parallelism=1` is scheduler constraint on 8-core Darwin | **Admitted (Baseline)** |
-| `CLM-METH-02` | `[MEASURED]`+`[DERIVED]` | Stratum 1 & 5 | Dual-window reporting; ramp-up shifts p50 by 25.8% | **Admitted (Mandate)** |
+| `CLM-METH-02` | `[MEASURED]`+`[DERIVED]` | Stratum 1 & 5 | Dual-window reporting; hold vs whole p50 $+25.87\%$ (`platform-sync`) | **Admitted (Protocol)** |
 | `CLM-METH-03` | `[DERIVED]`+`[INTERPRETED]` | Strata 1, 3, 4, 5 | $N=3$ runs are descriptive mechanism units, not inferential | **Admitted (Limitation)** |
 | `CLM-METH-04` | `[EXT_SUPP]`+`[INTERP]` | Config / JFR | 20 ms JFR threshold drops sub-20ms pinning events | **Admitted (Limitation)** |
 | `CLM-METH-05` | `[DERIVED]`+`[EXT_SUPP]` | k6 Workload | Closed-loop Little's Law caps 10-VU throughput at 2 req/s | **Admitted (Baseline)** |

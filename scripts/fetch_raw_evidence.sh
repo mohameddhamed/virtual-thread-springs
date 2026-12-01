@@ -53,9 +53,18 @@ if eval "${CHECK_CMD} SHA256SUMS" > /dev/null 2>&1; then
 fi
 
 echo "==> Local files missing or mismatched. Attempting archive retrieval..."
+ARCHIVE_TMP=""
 if [ -f "${REPO_ROOT}/${ARCHIVE_NAME}" ]; then
-  echo "==> Unpacking local ${ARCHIVE_NAME}..."
-  tar -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${RESULTS_DIR}"
+  echo "==> Verifying and unpacking local ${ARCHIVE_NAME} (preserving checkout SHA256SUMS)..."
+  ARCHIVE_TMP="$(mktemp -d)"
+  tar -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${ARCHIVE_TMP}" SHA256SUMS
+  if ! cmp -s "${ARCHIVE_TMP}/SHA256SUMS" "${CHECKSUMS_FILE}"; then
+    rm -rf "${ARCHIVE_TMP}"
+    echo "Error: Archive SHA256SUMS does not match authoritative checkout ${CHECKSUMS_FILE}." >&2
+    exit 1
+  fi
+  rm -rf "${ARCHIVE_TMP}"
+  tar --exclude='SHA256SUMS' -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${RESULTS_DIR}"
 elif [ -n "${REMOTE_URL}" ]; then
   echo "==> Fetching from remote URL: ${REMOTE_URL}..."
   if command -v curl >/dev/null 2>&1; then
@@ -66,13 +75,22 @@ elif [ -n "${REMOTE_URL}" ]; then
     echo "Error: Neither curl nor wget found." >&2
     exit 1
   fi
-  tar -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${RESULTS_DIR}"
+  ARCHIVE_TMP="$(mktemp -d)"
+  tar -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${ARCHIVE_TMP}" SHA256SUMS
+  if ! cmp -s "${ARCHIVE_TMP}/SHA256SUMS" "${CHECKSUMS_FILE}"; then
+    rm -rf "${ARCHIVE_TMP}"
+    echo "Error: Remote archive SHA256SUMS does not match authoritative checkout ${CHECKSUMS_FILE}." >&2
+    exit 1
+  fi
+  rm -rf "${ARCHIVE_TMP}"
+  tar --exclude='SHA256SUMS' -xzf "${REPO_ROOT}/${ARCHIVE_NAME}" -C "${RESULTS_DIR}"
 else
   echo "Error: Local evidence files incomplete in ${RESULTS_DIR} and RAW_EVIDENCE_URL is not set." >&2
   echo "Please place ${ARCHIVE_NAME} in repository root or set RAW_EVIDENCE_URL to your archive endpoint." >&2
   exit 1
 fi
 
-echo "==> Re-running SHA-256 verification..."
+echo "==> Re-running SHA-256 verification against checkout ${CHECKSUMS_FILE}..."
 eval "${CHECK_CMD} SHA256SUMS"
 echo "==> Verification completed successfully."
+echo "    Privacy notice: 136 frozen JFR recordings contain jdk.InitialEnvironmentVariable metadata; share raw archive only under authorized research review."

@@ -28,17 +28,17 @@ To transition the two research questions (RQ1 and RQ2) into empirically verifiab
     \toprule
     \textbf{RQ} & \textbf{Experimental Treatment} & \textbf{Controlled Baseline} & \textbf{Dependent Metrics} & \textbf{Operational Decision Rule} \\
     \midrule
-    RQ1 & Virtual Threads + \texttt{synchronized} & Platform Threads + \texttt{synchronized} & Throughput ($X$), $p50$, $p95$, $p99$ latency, JFR pins & Carrier pinning confirmed if JFR records events $\ge 20\text{ ms}$; carrier starvation confirmed if throughput collapses under \texttt{parallelism=1}. \\
+    RQ1 & Virtual Threads + \texttt{synchronized} & Platform Threads + \texttt{synchronized} & Throughput ($X$), $p50$, $p95$, $p99$ latency, JFR pins & Carrier pinning ($\ge 20\text{ ms}$) observed if active JFR records \texttt{jdk.VirtualThreadPinned} events; carrier starvation observed if throughput collapses under \texttt{parallelism=1}. \\
     \addlinespace
-    RQ1 & Virtual Threads + \texttt{ReentrantLock} & Virtual Threads + \texttt{synchronized} & Throughput ($X$), latency distributions, $\sigma$ dispersion & Unpinning confirmed if JFR events $= 0$; Amdahl serialization confirmed if throughput remains within $\pm 5\%$ of service capacity $\mu = 1/D = 2.0\text{ req/s}$. \\
+    RQ1 & Virtual Threads + \texttt{ReentrantLock} & Virtual Threads + \texttt{synchronized} & Throughput ($X$), latency distributions, sample SD ($s$) & Absence of pins $\ge 20\text{ ms}$ observed if active JFR records 0 events (unmounting inferred via AQS code/queueing); serialization bound verified if hold TP remains near $\mu = 1/D = 2.0\text{ req/s}$. \\
     \addlinespace
-    RQ1 & AQS non-fair lock dispersion & Virtual Threads + \texttt{synchronized} & Latency standard deviation ($\sigma$) and range ($\Delta$) & AQS non-fair lock trial-level dispersion confirmed if \texttt{ReentrantLock} standard deviation exceeds \texttt{synchronized} by $> 5\times$ across process repetitions. \\
+    RQ1 & Default non-fair \texttt{ReentrantLock} vs.\ \texttt{synchronized} & Virtual Threads + \texttt{synchronized} & Between-trial sample SD ($s$) and range ($\Delta$) of trial medians & Descriptive between-trial dispersion comparison across $N=3$ process repetitions; not an individual-request acquisition trace or causal proof of barging. \\
     \addlinespace
-    RQ1 & Java 24 JEP 491 runtime & Java 21 LTS Virtual Threads + \texttt{synchronized} & JFR pinning count, throughput ($X$) & JEP 491 monitor unpinning confirmed if JFR pinning events drop to strictly 0 while throughput remains bounded by Amdahl ceiling $1/D$. \\
+    RQ1 & Java 24 JEP 491 runtime & Java 21 LTS Virtual Threads + \texttt{synchronized} & JFR pinning count ($\ge 20\text{ ms}$), throughput ($X$) & Monitor unpinning consistent with 0 qualifying JFR pins under active recording while hold throughput remains bounded by $\mu = 1/D$. \\
     \addlinespace
-    RQ2 & Native JNI POSIX \texttt{nanosleep()} & Pure Java managed \texttt{Thread.sleep()} & Throughput ($X$), JFR pinning count, process \%CPU & Carrier capture confirmed if throughput drops to serialized Amdahl rate $1/D$ while JFR pinning remains 0 and CPU remains negligible (non-spinning kernel wait). \\
+    RQ2 & Native JNI POSIX \texttt{nanosleep()} & Pure Java managed \texttt{Thread.sleep()} & Throughput ($X$), JFR pinning count, JVM process \%CPU & Carrier occupation consistent with hold throughput near $1/D$ alongside 0 qualifying JFR pins and low process \%CPU (non-spinning sleep in native C; kernel wait state inferred from source). \\
     \addlinespace
-    RQ2 & Persistence holding (Stratum~8) & Pre-acquisition delay (Treatment A) \& Pool 10 & Throughput ($X$), HikariCP active/pending queues & Pool saturation confirmed if single-connection pool caps throughput to $X \le 1/E[T_{\text{hold}}]$ with queuing, while expanded pool scales linearly up to concurrency bounds with 0 JFR pins. \\
+    RQ2 & Persistence holding (Stratum~8) & Within-campaign Pool 1 vs.\ Pool 10 (plus non-matched historic ref.) & Throughput ($X$), HikariCP active/pending queues, JFR pins & Pool saturation observed if $K=1$ bounds throughput within $X \le K / E[T_{\text{lease}}]$ with active/pending queue growth while $K=10$ scales proportionally with 0 qualifying JFR pins. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -48,14 +48,14 @@ To transition the two research questions (RQ1 and RQ2) into empirically verifiab
 
 The experimental testbed comprises open-source software libraries, standard compilation toolchains, and dedicated bare-metal hardware:
 \begin{itemize}
-  \item \textbf{Hardware Platform:} Dedicated bare-metal Apple M1 processor (8 physical execution cores: 4 Firestorm performance cores, 4 Icestorm efficiency cores), 8~GB unified LPDDR4X memory, running Darwin 25.2.0 (macOS 15.2, arm64) for Strata 1--7 and Darwin 27 for the November Stratum~8 runs.
+  \item \textbf{Hardware Platform:} Dedicated bare-metal Apple M1 processor (8 physical execution cores: 4 Firestorm performance cores, 4 efficiency cores), 8~GB unified LPDDR4X memory, running Darwin 25.2.0 (macOS, arm64) for Strata 1--7 and Darwin 27.0.0 for the November Stratum~8 runs.
   \item \textbf{Software Stack:} Java 21 LTS (Azul Zulu 21.0.8 for Strata 1--7 and Zulu 21.0.12.1 for Stratum~8, OpenJDK HotSpot 64-bit Server VM), OpenJDK 24.0.2 (build 24.0.2+12), Spring Boot 3.5.12, embedded Apache Tomcat 10.1.52, HikariCP 6.3.3, and PostgreSQL 42.7.10 JDBC driver.
   \item \textbf{Workload Generator:} Grafana k6~\cite{GrafanaK6} compiled for Darwin arm64 (v1.7.1 in Strata 1--7; v2.3.0 in Stratum~8).
   \item \textbf{Telemetry Daemons:} JDK Flight Recorder (JFR) loaded via HotSpot \path{profile.jfc}, a BSD \texttt{ps} polling daemon sampling process CPU utilization at 1.0-second intervals, and Spring Boot Actuator HikariCP metric polling (\path{/actuator/metrics/hikaricp.connections.*}) at 1.0-second intervals in Stratum~8.
 \end{itemize}
 
 \subsection{Repository Evidence Strata Census}
-To preserve provenance traceability and prevent conflating exploratory runs with primary benchmarks, the corpus of 125 physical trials (+1 schema template) is partitioned into eight non-overlapping strata, as detailed in Table~\ref{tab:strata-census}. Throughout this chapter and Chapters~\ref{ch:results}--\ref{ch:discussion}, parenthetical identifiers such as \texttt{CLM-RQ1-01} or \texttt{CLM-METH-02} trace directly to the repository's frozen claim-to-evidence ledger (\path{docs/evidence-freeze/claim-evidence-ledger.md}).
+To preserve provenance traceability and prevent conflating exploratory runs with primary benchmarks, the corpus of 125 physical executions listed in \path{docs/evidence-freeze/run-family-matrix.csv} (+1 manifest schema template = 126 rows; plus 2 aborted zero-data attempts \texttt{160344} and \texttt{160454} filtered from the census, alongside 4 empty zero-byte historical JFR files in Strata~4/6/7) spans 543 cataloged files across eight non-overlapping strata (Table~\ref{tab:strata-census}). Manifest provenance note: Stratum~3 run \texttt{20261008-143952} (HEAD \texttt{5f9936c}) and Stratum~8 runs \texttt{20261110-160949}--\texttt{161559} (HEAD \texttt{a3e70fd}) built their benchmark JARs from uncommitted working trees whose final source additions were committed subsequently (for Stratum~8, commit \texttt{0640be3} on 11~November); each manifest preserves the exact \texttt{application\_jar\_sha256} digest (\texttt{8350288...} and \texttt{77c7596...}), though the compiled binaries themselves are not archived alongside the source. Parenthetical claim identifiers trace to \path{docs/evidence-freeze/claim-evidence-ledger.md}.
 
 \begin{table}[htbp]
   \centering
@@ -72,7 +72,7 @@ To preserve provenance traceability and prevent conflating exploratory runs with
     Stratum 5 & 8-Carrier Historical Baseline Matrix & 12 & Admitted (Baseline) & Unconstrained 8-carrier Apple M1 baseline \\
     Stratum 6 & Exploratory Pilots \& Diagnostic Runs & 27 & Quarantined & Preliminary lock/semaphore exploratory runs \\
     Stratum 7 & Construct-Flawed / Defective Runs & 13 & Quarantined & Pre-acquisition sleep flaws, unmanifested runs \\
-    Stratum 8 & Two-Treatment Persistence Ablation & 6 & Admitted (Primary) & HikariCP pool size 1 vs.\ 10 connection-holding ablation \\
+    Stratum 8 & Held-Connection Persistence Scaling & 6 & Admitted (Primary) & HikariCP pool size 1 vs.\ 10 held-delay scaling ($21.0.12.1$) \\
     Template & Run Manifest Reference Schema & 1 & Metadata Only & Reference JSON schema specification \\
     \midrule
     \textbf{Total} & \textbf{Complete Repository Inventory} & \textbf{126} & \textbf{543 Artifacts} & \textbf{Cryptographically SHA-256 verified} \\
@@ -83,11 +83,11 @@ To preserve provenance traceability and prevent conflating exploratory runs with
 \section{Workload Protocol and Closed-Loop Queueing Mechanics}
 \label{sec:workload-protocol}
 
-Benchmark load is generated using a staged closed-loop concurrency profile executed over 55.0 seconds per trial:
+Benchmark load is generated using a staged closed-loop concurrency profile configured over a nominal 55.0-second schedule per trial:
 \begin{enumerate}
-  \item \textbf{Stage 1 (Ramp-Up, $t \in [0\text{ s}, 15\text{ s}]$):} Concurrency scales linearly from 0 to $N$ Virtual Users (VUs), warming JIT compilation and populating thread pools.
-  \item \textbf{Stage 2 (Steady-State Hold, $t \in [15\text{ s}, 45\text{ s}]$):} Load is maintained at constant concurrency $N = 10\text{ VUs}$ (Strata 1--5) or $N = 50\text{ VUs}$ (Stratum 8) for exactly 30.0 seconds.
-  \item \textbf{Stage 3 (Ramp-Down, $t \in [45\text{ s}, 55\text{ s}]$):} Concurrency ramps down linearly from $N$ to 0.
+  \item \textbf{Stage 1 (Ramp-Up, $t \in [0\text{ s}, 15\text{ s})$):} Target concurrency scales linearly from 0 to $N$ Virtual Users (VUs) over 15.0 seconds.
+  \item \textbf{Stage 2 (Constant-VU Hold, $t \in [15\text{ s}, 45\text{ s}]$):} Target concurrency is maintained at $N = 10\text{ VUs}$ (Strata 1--5) or $N = 50\text{ VUs}$ (Stratum 8) for 30.0 seconds.
+  \item \textbf{Stage 3 (Ramp-Down, $t \in (45\text{ s}, 55\text{ s}]$):} Target concurrency ramps down from $N$ to 0 (with in-flight grace completions recorded past $55.0\text{ s}$ where queued).
 \end{enumerate}
 
 \subsection{Closed-Loop vs. Open-Loop Mechanics}
@@ -96,31 +96,32 @@ In accordance with Schroeder et al.~\cite{Schroeder2006}, selecting a closed-loo
 By Little's Law for interactive closed-loop systems~\cite{Little1961}:
 \begin{equation}
   \label{eq:interactive-law}
-  N = X \times (R + Z) \iff R = \frac{N}{X} - Z
+  N = X \times (R + Z) \iff E[R] = \frac{N}{X} - Z
 \end{equation}
-where $N$ is the active virtual user population, $X$ is throughput ($\text{req/s}$), $R$ is residence/response time ($\text{s}$), and $Z$ is think time ($\text{s}$).
+where $N$ is the active virtual user population, $X$ is throughput ($\text{req/s}$), $E[R]$ is theoretical mean residence/response time ($\text{s}$), and $Z$ is think time ($\text{s}$).
 
-For a serialized critical section with duration $D = 0.500\text{ s}$, the theoretical service capacity ceiling is:
+For a serialized critical section with duration $D = 0.500\text{ s}$, the theoretical single-server capacity ceiling is:
 \begin{equation}
   \mu = \frac{1}{D} = \frac{1}{0.500\text{ s}} = 2.000\text{ req/s}
 \end{equation}
 Under $N = 10\text{ VUs}$ and $Z = 0.100\text{ s}$, the theoretical saturated cycle time is:
 \begin{equation}
-  R + Z = \frac{N}{\mu} = \frac{10}{2.000\text{ req/s}} = 5.000\text{ s} \implies R = 4.900\text{ s}
+  E[R] + Z = \frac{N}{\mu} = \frac{10}{2.000\text{ req/s}} = 5.000\text{ s} \implies E[R] = 4.900\text{ s}
 \end{equation}
-Any experimental observation deviating from this theoretical expectation indicates either additional service overhead or queueing departure from stationary equilibrium.
+Experimental observations are compared descriptively against these queueing expectations rather than claiming universal equilibrium.
 
-\section{Dual-Window Steady-State Analysis Standard}
+\section{Dual-Window Hold Analysis and Unified Metric Contract}
 \label{sec:dual-window-standard}
 
-A central methodological contribution of this dissertation is the formalization of the \textbf{Dual-Window Reporting Standard} (addressing \texttt{CLM-METH-02}):
+A central methodological contribution of this dissertation is the \textbf{Dual-Window Reporting Protocol} (\texttt{CLM-METH-02}), paired with an explicit timing, quantile, and failure contract shared across \path{scripts/recalculate_metrics.py}, \path{scripts/analyze_persistence_results.py}, and \path{scripts/generate_thesis_figure_data.py}:
 \begin{itemize}
-  \item \textbf{Scenario-Start Clock Anchoring ($t_0$):} To prevent initiation delays from misaligning metric time windows, the temporal origin $t_0$ is anchored at the earliest request initiation timestamp across all completed client requests ($t_{\text{init}} = t_{\text{completion}} - \text{duration}$).
-  \item \textbf{Whole-Run Window:} Computes metrics across all completed requests over the observed test duration ($t_{\text{max}} - t_0$).
-  \item \textbf{Steady-State Hold Window ($t \in [15\text{ s}, 45\text{ s}]$):} Isolates requests whose completion timestamps fall strictly within $t_{\text{completion}} - t_0 \in [15.0\text{ s}, 45.0\text{ s}]$, evaluated against the fixed 30.0-second hold denominator.
+  \item \textbf{Inferred Initiation Origin Proxy ($t_0$):} Because k6 JSONL exports emit metric points at request completion without a separate scenario-start marker, $t_0$ is anchored at the earliest inferred request initiation across \texttt{http\_req\_duration} points ($t_0 = \min(t_{\text{completion}} - d)$). This repairs completion-as-start misalignment, though it estimates first request activity rather than an authoritative k6 engine start timestamp.
+  \item \textbf{Whole-Run Observed Span:} Computes throughput across all completed \texttt{http\_reqs} divided by observed elapsed span $T_{\text{obs}} = t_{\max} - t_0$, which includes grace completions finishing past nominal $55.0\text{ s}$ (e.g., two completions past $55\text{ s}$ in platform control \texttt{143422}, and $T_{\text{obs}} \approx 65.3\text{ s}$ in saturated Stratum~8 Pool~1). Nominal $55.0\text{ s}$ denominators are tracked separately as a sensitivity check ($0.2478\%$ observed vs.\ $0.7645\%$ nominal delta on \texttt{20261008-142445}).
+  \item \textbf{Constant-VU Hold Window ($t \in [15\text{ s}, 45\text{ s}]$):} Selects requests whose completion timestamps satisfy $t_{\text{completion}} - t_0 \in [15.0\text{ s}, 45.0\text{ s}]$ against the fixed $30.0\text{ s}$ hold denominator. Because filtering operates on completion timestamps, requests initiated during the ramp that complete inside $[15\text{ s}, 45\text{ s}]$ remain included. Furthermore, Traini et al.~\cite{Traini2022} demonstrate that fixed-duration warm-up stages do not guarantee JVM JIT steady-state convergence; accordingly, $[15\text{ s}, 45\text{ s}]$ is labeled a \emph{constant-VU hold window} rather than guaranteed steady state.
+  \item \textbf{Unified Selector, Quantile, and Failure Rule:} All reported latency distributions select \texttt{http\_req\_duration} points filtered to \texttt{expected\_response != "false"} and apply the nearest-rank percentile formula ($\text{index} = \max(0, \min(M-1, \lceil pM \rceil - 1))$). HTTP failures are counted separately via \texttt{http\_reqs} ($0.000\%$ error across all admitted primary runs).
 \end{itemize}
 
-During the 15-second ramp-up stage, the server queue is sparsely populated, yielding transient response times between $500\text{ ms}$ and $3\,900\text{ ms}$. In ramp-sensitive workloads (such as \texttt{platform-synchronized}), whole-run median latency was $3\,917.56\text{ ms}$ compared to steady-state hold median latency of $4\,931.24\text{ ms}$. Aggregating across the whole run thus introduces a \textbf{20.56\% shortfall} relative to the true steady-state queueing baseline (or conversely, steady-state hold reflects a \textbf{25.87\% increase} over whole-run aggregation). Reporting both windows side-by-side guarantees complete transparency and eliminates warm-up bias~\cite{Traini2022}.
+During the 15-second ramp-up stage, the server queue is sparsely populated, yielding transient response times between $500\text{ ms}$ and $3\,900\text{ ms}$. In ramp-sensitive workloads (such as \texttt{platform-synchronized}), whole-run median latency was $3\,917.56\text{ ms}$ compared to hold-window median latency of $4\,931.24\text{ ms}$. Aggregating across the whole run thus introduces a \textbf{20.56\% shortfall} relative to the hold window (or conversely, the hold window reflects a \textbf{25.87\% increase} over whole-run aggregation). Reporting both windows side-by-side exposes this ramp-up sensitivity without claiming steady-state proof~\cite{Traini2022}.
 
 \section{Telemetry Pipeline and Correctness Invariants}
 \label{sec:telemetry-correctness}
@@ -128,8 +129,8 @@ During the 15-second ramp-up stage, the server queue is sparsely populated, yiel
 The experimental infrastructure coordinates three independent telemetry layers:
 \begin{enumerate}
   \item \textbf{Client Stream (k6):} Raw JSON lines streams recording microsecond-accurate request start timestamps, durations, and HTTP response codes.
-  \item \textbf{JVM Runtime Stream (JFR):} Continuous flight recordings capturing \texttt{jdk.VirtualThreadPinned} events. Crucially, HotSpot filters pinning events shorter than $20\text{ ms}$ (\texttt{threshold=20ms}). Thus, zero recorded events confirms the absence of pinning events $\ge 20\text{ ms}$, but does not preclude sub-20ms micro-pins (\texttt{CLM-METH-04}).
-  \item \textbf{Host Telemetry Stream (OS):} Periodic process sampling recording overall JVM CPU utilization ($\%cpu$). During JNI POSIX sleep, process CPU averages approximately $1\%$, proving that the carrier thread is suspended in a kernel wait state rather than busy-spinning (\texttt{CLM-RQ2-02}).
+  \item \textbf{JVM Runtime Stream (JFR):} Continuous flight recordings capturing \texttt{jdk.VirtualThreadPinned} events under \path{profile.jfc}. Crucially, HotSpot filters pinning events shorter than $20\text{ ms}$ (\texttt{threshold=20ms}), and \path{profile.jfc} disables \texttt{VirtualThreadStart/End} by default. Thus, zero recorded events under a verified active JFR recording indicates absence of qualifying pinning events $\ge 20\text{ ms}$, not direct proof of sub-20\,ms unpinning or per-continuation unmounting; missing or disabled recordings are never treated as zero pins (\texttt{CLM-METH-04}).
+  \item \textbf{Host Telemetry Stream (OS):} Periodic \texttt{ps} process sampling recording aggregate JVM CPU utilization ($\%cpu$) after dropping the initial startup sample. During JNI POSIX sleep, process CPU averages approximately $1\%$, consistent with non-spinning wait behavior rather than busy-spinning (\texttt{CLM-RQ2-02}).
 \end{enumerate}
 
 Every trial admitted into the primary corpus must satisfy six correctness gates: HTTP 200 status on 100\% of requests, sequential consistency in transactional endpoints, clean zero-exit process termination, driver carrier-safety verification (\texttt{pgjdbc >= 42.6.0}), cryptographic SHA-256 manifest matching, and membership in pre-registered evidence strata.
@@ -140,10 +141,10 @@ Every trial admitted into the primary corpus must satisfy six correctness gates:
 To protect internal, measurement, and statistical validity during data collection, five experimental controls were enforced prior to analysis (evaluated alongside external and construct threats in the master threats-to-validity matrix, Table~\ref{tab:master-validity} in Section~\ref{sec:master-validity}):
 \begin{itemize}
   \item \textbf{Single-Carrier Isolation (\texttt{parallelism=1}):} Mechanism-isolation trials constrain the JVM \texttt{ForkJoinPool} to one carrier worker so monitor pinning cannot hide behind spare carriers, while Stratum~5 captures unconstrained 8-carrier behavior.
-  \item \textbf{Closed-Loop Stationary Equilibrium:} Fixed VU counts ($N=10$ or $50$) with $Z=100\text{ ms}$ think time prevent client packet drops and permit exact Little's Law verification ($R = N/X - Z$).
-  \item \textbf{Dual-Window Reporting \& Descriptive $N=3$ Bounds:} Reporting whole-run alongside hold-window ($15\text{--}45\text{ s}$) metrics eliminates warm-up ramp distortion, while $N=3$ independent process runs are reported strictly as descriptive bounds ($\sigma, \Delta$) without inferential $p$-values or ANOVA.
-  \item \textbf{Telemetry Threshold Qualification:} Because HotSpot \path{profile.jfc} filters \texttt{jdk.VirtualThreadPinned} events below $20\text{ ms}$, zero recorded events indicate absence of pins $\ge 20\text{ ms}$ rather than absence of sub-20\,ms micro-pins.
-  \item \textbf{Quarantine \& Inventory Integrity:} Construct-flawed or uninstrumented runs (pre-acquisition sleep in Stratum~7; Docker PostgreSQL runs lacking JFR) are quarantined in Strata~6--7, and all 543 physical artifacts are tracked against SHA-256 checksums.
+  \item \textbf{Closed-Loop Stationary Concurrency Model:} Fixed VU counts ($N=10$ or $50$) with $Z=100\text{ ms}$ think time bound in-flight client concurrency cleanly within a closed request/think cycle to prevent unbounded open-loop queue blowup and support Little's operational comparison ($E[R] = N/X - Z$).
+  \item \textbf{Dual-Window Reporting \& Descriptive $N=3$ Bounds:} Reporting whole-run alongside constant-VU hold-window ($15\text{--}45\text{ s}$) metrics exposes ramp distortion, while $N=3$ independent process runs are reported strictly as descriptive engineering bounds (sample SD $s$ of trial medians, range $\Delta$) without inferential $p$-values or ANOVA.
+  \item \textbf{Telemetry Threshold Qualification:} Because HotSpot \path{profile.jfc} filters \texttt{jdk.VirtualThreadPinned} events below $20\text{ ms}$, zero recorded events under verified active JFR recordings indicate absence of pins $\ge 20\text{ ms}$ rather than absence of sub-20\,ms micro-pins or direct unmounting proof.
+  \item \textbf{Quarantine \& Campaign Segregation:} Exploratory/uninstrumented runs (pre-acquisition sleep in Stratum~7; Docker PostgreSQL runs lacking JFR) are quarantined from causal claims, and between-campaign runtime differences (Stratum~7 vs.\ Stratum~8) are not pooled as a factorial crossing. All 543 physical artifacts are tracked against SHA-256 checksums.
 \end{itemize}
 
 \section{Academic Ethics and AI Disclosure}

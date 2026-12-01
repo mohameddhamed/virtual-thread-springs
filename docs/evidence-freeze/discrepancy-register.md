@@ -71,7 +71,7 @@ Rather than sanitizing the project's history, this register documents the **exac
 * **Missing Evidence / Gap:** Process-level `ps` cannot isolate per-carrier thread CPU counters on Darwin without DTrace/Instruments.
 * **Materiality to RQ1/RQ2:** **Critical.** Conflating carrier thread blocking (sleeping in kernel) with active CPU exhaustion invalidates the architectural explanation of JNI behavior.
 * **Forensic Resolution & Action:**
-  - Stage 1.2 parsing across all 9 `blocking-jni` executions proved steady-state JVM CPU utilization is **$1.04\% \pm 0.12\%$** (peak steady-state $\le 8.5\%$).
+  - Stage 1.2 parsing across all 9 `blocking-jni` executions showed constant-VU hold JVM CPU utilization is $1.04\% \pm 0.12\%$ across all 3 JDKs ($1.06\%$ mean on Java 21.0.8 after dropping the initial startup sample).
   - The author conflated **carrier occupancy** (carrier 100% captive/unavailable) with **carrier CPU utilization** (active cycles), likely influenced by literature discussions of SQLite busy-wait spinloops (`sqlite3_busy_timeout`).
   - **Thesis Action:** State that during `nanosleep`, carrier utilization is near-zero CPU (~1%), demonstrating that carrier starvation occurs silently without CPU load spikes.
 * **Owner / Chapter Impact:** Chapter 5 (Section 5.5), Chapter 6 (Section 6.2.1).
@@ -83,7 +83,7 @@ Rather than sanitizing the project's history, this register documents the **exac
 * **Relevant Claim IDs:** `CLM-RQ2-01`, `CLM-METH-04`
 * **Available Evidence on Disk:**
   - JFR Files: 27 binary files in `results/jfr/` (`Stratum 3`).
-  - HotSpot C++ Source: `continuation.cpp`, `continuationFreeze.cpp`.
+  - HotSpot C++ Source (`jdk-21.0.8-ga`): `continuation.cpp`, `continuationFreezeThaw.cpp`.
   - Forensic Audit: `docs/evidence-freeze/forensic-investigations.md#L98-L122`.
 * **Missing Evidence / Gap:** JFR does not provide an event for "carrier thread blocked in OS kernel."
 * **Materiality to RQ1/RQ2:** **Critical.** Determines whether zero JFR pinning events can be trusted as proof of carrier health.
@@ -115,17 +115,17 @@ Rather than sanitizing the project's history, this register documents the **exac
 ---
 
 ### `DISC-05`: Ramp-Up Latency Inflection in Platform Synchronized Executions
-* **Description & Origin:** Agent 3's independent recalculation revealed that for October 8 `platform-synchronized` executions, whole-run median latency was reported as **~3920 ms**, whereas steady-state median latency was **~4930–4950 ms** (+25.8% shift).
+* **Description & Origin:** Recalculation revealed that for `platform-synchronized` executions, whole-run median latency was **$3,917.56\text{ ms}$**, whereas constant-VU hold median latency was **$4,931.24\text{ ms}$** ($-20.56\%$ whole-run shortfall; $+25.87\%$ hold over whole-run).
 * **Relevant Claim IDs:** `CLM-METH-02`, `CLM-RQ1-04`
 * **Available Evidence on Disk:**
   - Recalculations: `docs/evidence-freeze/metric-recalculations.csv` (rows 9, 13).
-  - Recalculation Audit: `docs/evidence-freeze/metric-recalculation-audit.md#L110-L165`.
+  - Recalculation Audit: `docs/evidence-freeze/metric-recalculation-audit.md`
 * **Missing Evidence / Gap:** Lack of stage transition markers in k6 JSONL data stream.
-* **Materiality to RQ1/RQ2:** **High.** Under-reporting latency by 1000 ms skews the comparison between platform threads and virtual threads.
+* **Materiality to RQ1/RQ2:** **High.** Under-reporting latency by ~1,014 ms skews the comparison between platform threads and virtual threads.
 * **Forensic Resolution & Action:**
-  - In a 10-VU closed-loop ramp-up ($t \in [0, 15\text{s}]$), VUs scale linearly from 1 to 10. Early requests encounter minimal queueing (latencies 510 ms to 3400 ms).
-  - Sorting all requests across the full 55s pulled the median into the ramp-up slope (~3920 ms), whereas the saturated queue equilibrium at 10 VUs is ~4930 ms.
-  - **Thesis Action:** Implement the mandatory dual-window reporting policy approved in Gate 2: report both whole-run and derived hold-window (15–45s) metrics side-by-side.
+  - In a 10-VU closed-loop ramp-up ($t \in [0, 15\text{s}]$), VUs scale linearly from 1 to 10. Early requests encounter minimal queueing.
+  - Sorting all requests across the full observed span pulled the median into the ramp-up slope (~3,918 ms), whereas the saturated constant-VU queue at 10 VUs averaged ~4,931 ms.
+  - **Thesis Action:** Adopt dual-window reporting: present whole-run observed-span metrics alongside constant-VU hold-window (15–45s) metrics side-by-side.
 * **Owner / Chapter Impact:** Chapter 3 (Section 3.8), Chapter 5 (Section 5.2).
 
 ---
@@ -158,12 +158,12 @@ Rather than sanitizing the project's history, this register documents the **exac
   - Stratum 8 Telemetry: `results/pool-telemetry-20261110-*.csv` (6 pool telemetry CSVs) and `results/telemetry-20261110-*.csv` (6 process telemetry CSVs).
   - Forensic Report: `docs/evidence-freeze/forensic-investigations.md#L145-L185`.
 * **Missing Evidence / Gap:** Direct HikariCP pool occupancy telemetry and connection-held execution. (Resolved via Spring Boot Actuator `/actuator/metrics/hikaricp.connections.*` telemetry logging and `queryWhileHoldingConnection()`).
-* **Materiality to RQ1/RQ2:** **Critical.** Resolved by transforming `/orders` into a Two-Treatment Factorial Persistence design.
+* **Materiality to RQ1/RQ2:** **Critical.** Resolved by isolating within-campaign connection-held pool scaling in Stratum 8 while quarantining Stratum 7 as an unmatched historical reference.
 * **Forensic Resolution & Action:**
-  - *Treatment A (Control Baseline, Strata 4 & 7):* In historical runs, `simulateSlowQuery()` executed before `jdbcTemplate.queryForList(...)`, yielding $T_{\text{hold}} < 0.1\text{ ms}$ and $>98\%$ idle pool ($L_{\text{pool}} \approx 0.0166$), evaluating virtual thread sleep unmounting without pool contention.
-  - *Treatment B (Active Contention, Stratum 8):* Implemented `queryWhileHoldingConnection()` via `ConnectionCallback`, holding the JDBC connection across 300 ms delay. Executed $N=3$ repeated trials across pool size 1 and 10 under 50 VUs.
-  - *Empirical Findings:* Validated Little's Law throughput capacity ($3.27\text{ req/s}$ at Pool 1 vs. $32.60\text{ req/s}$ at Pool 10), confirmed carrier decoupling (0 `jdk.VirtualThreadPinned` JFR events, carrier CPU idle at $2\%\text{--}8\%$), and mapped queue formation (40–49 queued virtual threads, 0 timeouts).
-  - **Thesis Action:** Integrated into Chapters 1 through 9 as a native Two-Treatment Factorial Design. Elevated Downstream Bottleneck Shift Law to an empirically validated architectural finding (`CLM-RQ2-03`).
+  - *Historical Pre-Acquisition Control (Strata 4 & 7):* In historical runs, `simulateSlowQuery()` executed before `jdbcTemplate.queryForList(...)`, leaving the pool $>98\%$ idle.
+  - *Held-Connection Scaling (Stratum 8):* Implemented `queryWhileHoldingConnection()` via `ConnectionCallback`, holding the JDBC connection across 300 ms delay (`holdConnectionDuringDelay=true`, committed post-run in `0640be3`). Executed $N=3$ trials at pool size 1 and 10 under 50 VUs on Java 21.0.12.1.
+  - *Empirical Findings:* Stayed within Little's operational pool capacity bound ($3.27\text{ req/s}$, hold $p50 = 14,898.6\text{ ms}$ at Pool 1 vs. $32.60\text{ req/s}$, $1,431.2\text{ ms}$ at Pool 10), recorded 0 qualifying JFR pinning events ($\ge 20\text{ ms}$) alongside active `jdk.ThreadPark`, and peaked at 49 vs. 40 pending checkouts with 0 timeouts.
+  - **Thesis Action:** Present Stratum 8 strictly as within-campaign pool scaling ($K=1$ vs. $K=10$) governed by Little's operational bound ($X \le K / E[T_{\text{lease}}]$), noting unmatched differences vs. Stratum 7.
 * **Owner / Chapter Impact:** Chapter 1 (§1.3.2), Chapter 3 (§3.8.2), Chapter 4 (§4.4.2), Chapter 5 (§5.8), Chapter 6 (§6.2.2), Chapter 7 (§7.3), Chapter 8 (§8.2, §8.5), Chapter 9 (§9.1.2).
 
 ---
@@ -257,14 +257,14 @@ The following table summarizes the status, evidence gap, and mandatory editorial
 | `DISC-02` | JNI 100% CPU Conflation | 9 telemetry CSVs (~1.0% CPU) | State native blocking monopolizes carrier with near-zero CPU | Ch 5 & 6 |
 | `DISC-03` | JFR Pinning Blind Spot | 27 JFR files (0 events) | Define JFR pinning as unmount failure, not OS stall detector | Ch 5, 6, 7 |
 | `DISC-04` | 256 k6 Glob Double-Counting | 504 files in inventory | Present true 504-file census; explain manifest double-counting | Ch 3 & App A |
-| `DISC-05` | Ramp-Up Latency Shift | Recalculated metrics | Mandatory dual-window reporting (whole-run vs. hold-window) | Ch 3 & 5 |
-| `DISC-06` | H2 Configuration Fallback | `application.yml` inspection | Document exploratory default H2 baseline superseded by Stratum 8 | Ch 3, 4, 8 |
-| `DISC-07` | Pre-Checkout Sleep Defect | Stratum 8 manifests, JFR & telemetry | Reconciled as Two-Treatment Factorial Design; verified unmounting & Downstream Bottleneck Shift Law | Ch 1, 3, 4, 5, 6, 7, 8, 9 |
-| `DISC-08` | PostgreSQL JFR Omission | 6 raw k6 JSONs in Stratum 7 | Exclude PostgreSQL from carrier unmounting claims; report k6 only | Ch 5 & 6 |
-| `DISC-09` | JFR 20 ms Threshold | `run-benchmark.sh` inspection | Bound zero-pinning claims to events $\ge 20\text{ ms}$ | Ch 3, 5, 6 |
+| `DISC-05` | Ramp-Up Latency Shift | Recalculated metrics | Dual-window reporting (whole-run observed span vs. constant-VU hold) | Ch 4 & 6 |
+| `DISC-06` | H2 Configuration Fallback | `application.yml` inspection | Document exploratory default H2 baseline superseded by Stratum 8 | Ch 4 & 6 |
+| `DISC-07` | Pre-Checkout Sleep Defect | Stratum 8 manifests, JFR & telemetry | Within-campaign Stratum 8 pool scaling + Little's capacity bound | Ch 1, 3, 6, 7 |
+| `DISC-08` | PostgreSQL JFR Omission | 6 raw k6 JSONs in Stratum 7 | Exclude PostgreSQL from carrier unmounting claims; report k6 only | Ch 6 |
+| `DISC-09` | JFR 20 ms Threshold | `run-benchmark.sh` inspection | Bound zero-pinning claims to events $\ge 20\text{ ms}$ under active `profile.jfc` | Ch 3, 4, 6 |
 | `DISC-10` | Parallelism vs. CPU Quota | Manifest host OS telemetry | Characterize `parallelism=1` as scheduler limit on 8-core Darwin | Ch 3 & 4 |
-| `DISC-11` | $N=3$ Descriptive Limits | Trial dispersion calculations | Frame $N=3$ data descriptively; exclude inferential statistics | Ch 3 & 5 |
-| `DISC-12` | CALM Theorem Misapplication | Literature fact-checks | Purge CALM; frame mutex bottlenecks strictly via Amdahl's Law | Ch 2 & 6 |
+| `DISC-11` | $N=3$ Descriptive Limits | Trial dispersion calculations | Frame $N=3$ data descriptively; exclude inferential statistics | Ch 4 & 6 |
+| `DISC-12` | CALM Theorem Misapplication | Literature fact-checks | Frame mutex bottlenecks strictly via single-server capacity $\mu=1/D$ | Ch 2 & 3 |
 
 ---
 

@@ -4,89 +4,87 @@
 \section{Review Scope and Source Strategy}
 \label{sec:review-scope}
 
-To establish the academic and engineering context of this research, a systematic literature review was conducted across five foundational concurrency domains:
+To establish the academic and engineering context of this research, a literature review was conducted across five foundational concurrency domains:
 \begin{enumerate}
   \item \textbf{Queueing and Scheduling Foundations:} Classical single- and multi-server queueing networks, operational conservation laws, and the historical evolution of two-level ($M:N$) user-space thread scheduling.
   \item \textbf{Concurrency, Memory Models, and Synchronization:} Language-level intrinsic monitors, hardware lock designs, explicit lock synchronization, and the Java Memory Model (JMM).
-  \item \textbf{Empirical Benchmarking Methodology in Managed Runtimes:} Structured protocols for warm-up isolation, steady-state identification, non-independent error handling, and closed-loop workload modeling.
+  \item \textbf{Empirical Benchmarking Methodology in Managed Runtimes:} Structured protocols for warm-up assessment, hold-window isolation, non-independent error handling, and closed-loop workload modeling.
   \item \textbf{Normative JDK Specifications and OpenJDK Architecture:} Platform specifications defining Virtual Threads, carrier thread multiplexing, continuation capture, and monitor unpinning proposals.
-  \item \textbf{Empirical Evaluations of Modern Asynchronous and Virtual-Thread Frameworks:} Contemporary benchmark studies evaluating Project Loom, Spring Boot, Quarkus, and real-world enterprise adoption post-mortems.
+  \item \textbf{Empirical Evaluations of Modern Asynchronous and Virtual-Thread Frameworks:} Contemporary benchmark studies evaluating Project Loom, Spring Boot, Helidon, Quarkus, and industrial adoption post-mortems.
 \end{enumerate}
 
-The search strategy targeted peer-reviewed computer science literature published between 1961 and 2026 across IEEE Xplore, the ACM Digital Library, SpringerLink, and ScienceDirect, supplemented by normative OpenJDK Enhancement Proposals (from the preview iterations in JEPs~425 and~436~\cite{JEP425,JEP436} through Java~21 LTS JEP~444~\cite{JEP444} and subsequent runtime proposals~\cite{JEP491,JEP506}), official platform adoption guidance~\cite{OracleVTGuidance}, Java Community Process standards (JSR-133~\cite{Manson2005}), and industrial production post-mortems~\cite{DotCMS2024}. Works were selected based on direct relevance to thread multiplexing, synchronization bottlenecks, or managed runtime benchmarking; the complete 36-row annotated source inventory is preserved in the repository's supplementary evidence archive (\path{docs/evidence-freeze/annotated-literature-inventory.md}).\footnote{Codex (GPT-6.2 Sol) assisted with relocating the literature table out of the body; Google Gemini integrated the supplementary citations into the synthesis prose and archived the full inventory.}
+The search targeted peer-reviewed computer science literature published between 1961 and 2026 across IEEE Xplore, the ACM Digital Library, SpringerLink, ScienceDirect, ECMS Digital Library, and JCSI (re-verified 27~November~2026) using explicit query combinations (\texttt{("Java 21" OR "Project Loom" OR "virtual threads") AND ("Spring" OR "pinning" OR "JNI" OR "connection pool")} and \texttt{("Java" OR "JVM") AND ("benchmarking" OR "steady state")}), supplemented by normative OpenJDK Enhancement Proposals (JEPs~425 and~436~\cite{JEP425,JEP436}, Java~21 LTS JEP~444~\cite{JEP444}, and subsequent runtime proposals~\cite{JEP491,JEP506}), official platform adoption guidance~\cite{OracleVTGuidance}, Java Community Process standards (JSR-133~\cite{Manson2005}), and industrial production post-mortems~\cite{DotCMS2024}. Candidate works were screened for (i)~mechanism relevance to carrier multiplexing, synchronization, JNI/FFI, or database connection pooling, (ii)~empirical Java/JVM benchmarking methodology, or (iii)~classical queueing bounds, yielding 51 retained entries; search strings, screening criteria, and the 51-entry primary-record crosswalk are preserved in \path{docs/evidence-freeze/annotated-literature-inventory.md}.\footnote{Codex (GPT-6.2 Sol) assisted with relocating the literature table out of the body; Google Gemini integrated the supplementary citations into the synthesis prose, added the Dundov et~al.\ (2026) comparison column, and completed the 51-entry crosswalk.}
 
 \section{Closest Prior Work and Comparative Delta Matrix}
 \label{sec:closest-work}
 
-Among contemporary empirical evaluations of Java 21 Virtual Threads, two studies represent the closest prior work to this dissertation:
+Among contemporary empirical evaluations of Java~21 Virtual Threads on enterprise web stacks, three peer-reviewed studies are closest to this dissertation:
 \begin{enumerate}
-  \item \textbf{Likus \& Krużel (2025)~\cite{Likus2025}:} Investigated the throughput and latency of synthetic I/O-bound (using non-blocking sleep) and CPU-bound endpoints on Spring Boot 3 using Java 21 under Docker container resource constraints. While demonstrating high concurrency under unconstrained simulated I/O and identifying CPU saturation trade-offs, the study treated the JVM as a black box: it measured client-side HTTP metrics without isolating critical sections protected by mutual exclusion, performed no internal JVM Flight Recorder telemetry, and omitted foreign-function and persistence boundaries.
-  \item \textbf{Lašić et al. (2024)~\cite{Lasic2024}:} Evaluated virtual threads across multiple relational database backends (comparing PostgreSQL, MySQL, and Oracle), comparing CRUD latency with default pool configurations. However, their experimental design evaluated gross aggregate client throughput without isolating connection checkout holding duration ($T_{\text{hold}}$), omitted mathematical verification of queueing conservation laws ($X_{\text{max}} = K / T_{\text{hold}}$), did not verify carrier unmounting via JFR traces, and omitted foreign function (JNI) boundaries entirely.
+  \item \textbf{Likus \& Krużel (2025)~\cite{Likus2025}:} Evaluated Java virtual threads in REST API services on the Spring framework using controlled simulations combining computational demands and waiting periods. Based on the open-access ECMS paper (DOI~\texttt{10.7148/2025-0555}), the study focuses on end-to-end request processing times across computational vs.\ I/O-bound workloads rather than isolating critical-section mutex refactoring (\texttt{synchronized} vs.\ \texttt{ReentrantLock}), collecting JFR pinning traces, or measuring JNI boundaries.
+  \item \textbf{Lašić et al. (2024)~\cite{Lasic2024}:} Evaluated virtual threads versus platform threads in database-driven server applications (CRUD workloads with relational backends). Based on the accessible IEEE abstract and citation record (full publisher PDF behind paywall), the evaluation emphasizes aggregate database request latency rather than isolating held-connection latency $E[T_{\text{lease}}]$, collecting JFR pinning traces, or evaluating JNI downcalls.
+  \item \textbf{Dundov et al. (2026)~\cite{SpringHelidon2026}:} Crossed Spring Boot and Eclipse Helidon with platform versus virtual threads in concurrent HTTP services (MIPRO~2026, pp.~2208--2213). Based on the accessible IEEE bibliographic record and abstract (full publisher PDF behind paywall), the study evaluates framework-level throughput, latency, and resource efficiency across runtime architectures rather than single-carrier critical-section mutex swaps on identical endpoints or native JNI carrier captivity.
 \end{enumerate}
 
-Table~\ref{tab:comparative-delta} compares this dissertation with Likus \& Krużel (2025)~\cite{Likus2025} and Lašić et al. (2024)~\cite{Lasic2024}.
+Table~\ref{tab:comparative-delta} compares these three closest studies against this dissertation. Because full publisher PDFs for the paywalled IEEE proceedings were not locally accessible, negative cells reflect the scope documented in accessible abstracts and metadata rather than exhaustive full-text assertions.
 
 \begin{table}[htbp]
   \centering
-  \small
-  \caption{Comparison with the two closest empirical studies.}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \caption{Comparison with the three closest empirical studies (paywalled IEEE cells scoped to accessible abstracts/metadata).}
   \label{tab:comparative-delta}
-  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}X@{}}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Dimension} & \textbf{Likus \& Krużel (2025)~\cite{Likus2025}} & \textbf{Lašić et al. (2024)~\cite{Lasic2024}} & \textbf{This Dissertation} \\
+    \textbf{Dimension} & \textbf{Likus \& Krużel (2025)~\cite{Likus2025}} & \textbf{Lašić et al. (2024)~\cite{Lasic2024}} & \textbf{Dundov et al. (2026)~\cite{SpringHelidon2026}} & \textbf{This Dissertation} \\
     \midrule
-    Primary Framework & Spring Boot 3.x & Java 21 Server Apps & Spring Boot 3.5.12 MVC (Zulu 21.0.8) \\
+    Target Stack & Spring REST (Java~21) & Java~21 DB Server Apps & Spring Boot vs.\ Helidon & Spring Boot 3.5.12 MVC (Zulu 21.0.8 / 21.0.12.1) \\
     \addlinespace
-    JVM Telemetry & None (client HTTP only) & None (client metrics only) & Continuous JFR stack traces (\path{jdk.VirtualThreadPinned}, 20~ms) \\
+    JVM Pinning Telemetry & Not reported in ECMS abstract & Not reported in IEEE abstract & Not reported in IEEE abstract & Continuous JFR (\path{jdk.VirtualThreadPinned}, $\ge 20\text{ ms}$) \\
     \addlinespace
-    Domain Mutex Isolation & None (pure I/O sleep) & None (uncontended queries) & Strict factorial matrix: \texttt{synchronized} vs.\ \texttt{ReentrantLock} vs.\ no-lock under 500~ms critical section \\
+    Mutex Refactoring & Not reported in ECMS abstract & Not reported in IEEE abstract & Not reported in IEEE abstract & \texttt{synchronized} vs.\ \texttt{ReentrantLock} vs.\ no-lock ($500\text{ ms}$) \\
     \addlinespace
-    Carrier Pinning Delta & Not measured & Not measured & Measured: 108 pinning events (\texttt{synchronized}) reduced to \textbf{0 events} (\texttt{ReentrantLock}) \\
+    Pinning vs.\ Serialization & Not reported in abstract & Not reported in abstract & Not reported in abstract & 108 pins ($\ge 20\text{ ms}$) vs.\ 0 qualifying pins; hold TP $1.967$ vs.\ $1.956\text{ req/s}$ \\
     \addlinespace
-    Amdahl Invariant Validation & Not investigated & Not investigated & Empirically observed: eliminating pinning yielded similar hold-window throughput ($1.956$ vs.\ $1.967\text{ req/s}$) \\
+    Foreign Functions (JNI) & Not reported in abstract & Not reported in abstract & Not reported in abstract & POSIX \texttt{nanosleep()}: $1.97\text{ req/s}$, $1.06\%$ CPU, 0 qualifying JFR pins \\
     \addlinespace
-    Foreign Functions (JNI) & Not evaluated & Not evaluated & Observed: blocking POSIX \texttt{nanosleep()} captures carrier ($1.06\%$ Java~21 CPU; $\approx 1\%$ across 9 multi-JDK trials; 0 JFR events) \\
+    DB Pool Scaling & Not reported in abstract & Relational CRUD comparisons & Not reported in abstract & Within-campaign Stratum~8 ($K=1$ vs.\ $10$, $X \le K / E[T_{\text{lease}}]$) + historic ref. \\
     \addlinespace
-    Database Pool Model & Not evaluated & Aggregate pool throughput & Factorial ablation (Stratum 8): connection-held vs.\ unheld delay ($X_{\text{max}} = K / T_{\text{hold}}$) \\
+    Queueing \& Windowing & Request-time benchmarks & Aggregate CRUD latency & Framework HTTP \& resource metrics & Little's Law check ($E[R]=N/X-Z$); observed span vs.\ 30~s hold window \\
     \addlinespace
-    Queueing Calibration & None & Informal observations & Exact mathematical validation of Little's Law ($R = N/X - Z$) \\
-    \addlinespace
-    Steady-State Isolation & Whole-run client averages & Whole-run averages & Dual-window reporting standard ($55\text{ s}$ whole-run vs.\ $30\text{ s}$ steady-state hold) \\
-    \addlinespace
-    Migration Framework & High-level observations & General pool suggestions & Five migration rules, four refactoring patterns, decision matrix \\
+    Migration Guidance & Workload trade-off notes & DB efficiency findings & Framework architecture contrast & Three-Tier Taxonomy, 5 conditional rules, 4 patterns, triage matrix \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-Across the broader empirical literature on Loom-based servers, early prototype evaluations by Beronić et al.~\cite{Beronivc2021} examined structured concurrency prior to Java~21 standardization and JFR pinning diagnostics. Subsequent framework-level benchmarks extend this view across competing runtimes: Navarro et al.~\cite{Navarro2023} observed on Quarkus that reactive event loops outperformed virtual threads near resource saturation, while Charlak et al.~\cite{Charlak2026} reported lower memory footprints for reactive servers under high concurrency, and Dundov et al.~\cite{SpringHelidon2026} crossed Spring Boot and Helidon with platform versus virtual threading for HTTP services. However, these studies evaluate gross server paradigms without isolating critical-section mutual exclusion, refactoring locks on the same serialized endpoint, collecting JFR pinning traces, or testing JNI and connection-held persistence boundaries.\footnote{Codex assisted with checking source metadata, reconciling numerical results against run artifacts, and qualifying interpretations in this revision.}
+Across the broader empirical literature on Loom-based servers, early prototype evaluations by Beronić et al.~\cite{Beronivc2021} examined structured concurrency prior to Java~21 standardization and JFR pinning diagnostics. Subsequent framework-level benchmarks extend this view across competing runtimes: Navarro et al.~\cite{Navarro2023} observed on Quarkus that reactive event loops outperformed virtual threads near resource saturation, while Charlak et al.~\cite{Charlak2026} reported lower memory footprints for reactive servers under high concurrency.\footnote{Codex assisted with checking source metadata, reconciling numerical results against run artifacts, and qualifying interpretations in this revision.}
 
 \section{Critical Synthesis and the Research Gap}
 \label{sec:critical-synthesis}
 
 Synthesizing this literature reveals a coherent theoretical and methodological foundation:
 \begin{enumerate}
-  \item \textbf{Conservation Laws Transcend Scheduling Models:} As established by Amdahl~\cite{Amdahl1967}, Little~\cite{Little1961,Little2011}, and Kleinrock~\cite{Kleinrock1975}, user-mode thread multiplexing cannot overcome queueing bottlenecks. When an application contains a serialized critical section or interacts with a bounded downstream database pool, thread unmounting merely transfers queue accumulation across architectural tiers.
-  \item \textbf{Two-Level Scheduling and Boundary Hazards:} The historical threading debate (Ousterhout~\cite{Ousterhout1996} vs.\ Welsh et al.~\cite{Welsh2001} vs.\ von Behren et al.~\cite{VonBehren2003}) highlighted the cognitive clarity of imperative threading against event-loop scalability. Anderson et al.~\cite{Anderson1991} showed that $M:N$ threading requires kernel-user cooperative signaling. In Java 21 Virtual Threads (JEP 444~\cite{JEP444}), unmounting relies on runtime cooperation via continuations and AQS~\cite{Lea2000FJ}; however, foreign function invocations (JNI) bypass runtime cooperation, reproducing the exact carrier captivity problems identified in early operating systems research.
-  \item \textbf{Managed-Runtime Benchmarking Standards:} Macro-benchmark design principles from Blackburn et al.~\cite{Blackburn2006}, statistical evaluation practices by Georges et al.~\cite{Georges2007} and Kalibera \& Jones~\cite{Kalibera2013}, automated performance regression checks by Bulej et al.~\cite{Bulej2017}, and steady-state isolation methods by Traini et al.~\cite{Traini2022} establish that JVM performance evaluations must decouple transient warm-up phases from steady-state equilibrium, treat independent process executions as units of variance, and avoid unjustified inferential claims on small sample sizes.
-  \item \textbf{Transitory Nature of Java 21 Synchronization Constraints:} While official guidance~\cite{OracleVTGuidance} cautions against holding \texttt{synchronized} monitors across I/O and explicit locks (\texttt{ReentrantLock})~\cite{Goetz2006,Herlihy2008} resolve monitor pinning in Java 21, JEP 491~\cite{JEP491} demonstrates that monitor pinning is a temporary runtime limitation addressed in JDK 24. Migration guidance must therefore separate transient JDK runtime behavior from permanent architectural bottlenecks.
+  \item \textbf{Conservation Bounds Across Scheduling Models:} As established by Amdahl~\cite{Amdahl1967}, Little~\cite{Little1961,Little2011}, and Kleinrock~\cite{Kleinrock1975}, user-mode thread multiplexing cannot overcome single-server queueing bottlenecks. When an application contains a serialized critical section or interacts with a bounded downstream database pool, unmounting shifts queue accumulation across architectural tiers rather than increasing capacity.
+  \item \textbf{Two-Level Scheduling and Boundary Hazards:} The historical threading debate (Ousterhout~\cite{Ousterhout1996} vs.\ Welsh et al.~\cite{Welsh2001} vs.\ von Behren et al.~\cite{VonBehren2003}) contrasted imperative threading clarity with event-loop scalability. Anderson et al.~\cite{Anderson1991} showed that $M:N$ threading requires kernel--user cooperative signaling. In Java~21 Virtual Threads (JEP~444~\cite{JEP444}), unmounting relies on runtime cooperation via continuations, \texttt{ForkJoinPool} carrier scheduling~\cite{Lea2000FJ}, and user-space AQS parking~\cite{Lea2005AQS}; however, foreign function invocations (JNI) bypass runtime cooperation, reproducing carrier occupation hazards identified in early OS research.
+  \item \textbf{Managed-Runtime Benchmarking Standards:} Macro-benchmark design principles from Blackburn et al.~\cite{Blackburn2006}, statistical evaluation practices by Georges et al.~\cite{Georges2007} and Kalibera \& Jones~\cite{Kalibera2013}, large-scale unit-performance testing prevalence studies by Stefan et al.~\cite{Bulej2017}, and steady-state warm-up studies by Traini et al.~\cite{Traini2022} establish that JVM evaluations must treat independent process runs as units of variance, avoid unjustified inferential claims on small sample sizes, and recognize that fixed warm-up durations do not guarantee true steady-state convergence.
+  \item \textbf{Transitory Nature of Java 21 Synchronization Constraints:} While official guidance~\cite{OracleVTGuidance} cautions against holding \texttt{synchronized} monitors across I/O and explicit locks (\texttt{ReentrantLock})~\cite{Goetz2006,Herlihy2008} avoid monitor pinning in Java~21, JEP~491~\cite{JEP491} shows that monitor pinning is a release-specific runtime constraint removed in JDK~24. Migration guidance must therefore separate transient JDK runtime behavior from permanent architectural bottlenecks.
 \end{enumerate}
 
 \subsection{The Identified Research Gap}
-Despite the breadth of prior literature, a critical \textbf{research gap} exists in the systems engineering body of knowledge:
+Despite the breadth of prior literature, a practical \textbf{research gap} remains in controlled mechanism-level Spring Boot MVC case studies:
 
 \bigskip
 
 \noindent\fbox{%
 \parbox{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}{%
-\emph{Prior empirical studies have failed to provide a controlled, reproducible, end-to-end Spring Boot MVC investigation that jointly isolates:}\\
-1. A Java 21 \texttt{synchronized} monitor-pinning treatment alongside an identical \texttt{ReentrantLock} refactored treatment under an unbroken business endpoint contract;\\
-2. Controlled platform thread and diagnostic baseline comparisons on the identical hardware artifact;\\
-3. Continuous, low-overhead Java Flight Recorder (JFR) stack attribution verifying the exact duration and method origin of \texttt{jdk.VirtualThreadPinned} events;\\
-4. A clear empirical decoupling of carrier thread unmounting from application-level mutual exclusion serialization (Amdahl's Law);\\
-5. An empirical deconstruction of silent carrier captivity across foreign function (JNI) boundaries, distinguishing OS kernel wait-states from active CPU utilization; and\\
-6. A two-treatment factorial ablation of relational persistence, validating the Downstream Bottleneck Shift Law under HikariCP connection holding.%
+\emph{Available empirical studies leave an engineering gap for a reproducible, single-artifact Spring Boot MVC case study that jointly isolates:}\\
+1. A Java~21 \texttt{synchronized} monitor-pinning treatment alongside a \texttt{ReentrantLock} refactored treatment under a shared endpoint contract;\\
+2. Controlled platform-thread and uncontended diagnostic baselines on the same testbed artifact;\\
+3. Continuous Java Flight Recorder (JFR) stack attribution verifying the duration ($\ge 20\text{ ms}$) and method origin of \texttt{jdk.VirtualThreadPinned} events;\\
+4. Empirical separation of carrier-pinning reduction from single-server critical-section serialization ($\mu = 1/D$);\\
+5. Empirical examination of silent carrier occupation across JNI boundaries, pairing process CPU telemetry with thresholded JFR counts; and\\
+6. Within-campaign relational persistence pool scaling under active HikariCP connection holding (Stratum~8) interpreted through Little's operational pool capacity bound ($X \le K / E[T_{\text{lease}}]$).%
 }}
 
 \bigskip
 
-This dissertation closes that gap through an instrumented Spring Boot~3.5.12 MVC testbed evaluated across 125 benchmark trials in eight experimental strata, combining HotSpot runtime inspection, Java Flight Recorder (JFR) telemetry, and OS-level process accounting to validate queueing bounds and derive migration guidelines.
+This dissertation addresses that gap through an instrumented Spring Boot~3.5.12 MVC testbed evaluated across 125 benchmark trials in eight non-overlapping strata, combining OpenJDK source inspection, JFR telemetry, and process/pool accounting within explicitly bounded experimental conditions.

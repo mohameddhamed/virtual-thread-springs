@@ -84,7 +84,7 @@ def test_downstream_pool_capacity_queueing_math():
     s8_pool1 = [r for r in s8_records if r.pool_size == 1]
     s8_pool10 = [r for r in s8_records if r.pool_size == 10]
 
-    # Empirical Pool 1: hold_tp ~ 3.27 req/s, hold_p50 ~ 15,123 ms
+    # Empirical Pool 1: hold_tp ~ 3.27 req/s, hold_p50 ~ 14,898.6 ms (nearest-rank HTTP)
     emp_p1_tp = float(sum(r.hold_tp for r in s8_pool1) / len(s8_pool1))
     emp_p1_lat = float(sum(r.hold_p50 for r in s8_pool1) / len(s8_pool1))
 

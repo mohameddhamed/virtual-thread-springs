@@ -8,10 +8,12 @@ echo "=========================================================="
 echo "Starting Persistence Contention Suite: 6 Controlled Trials"
 echo "=========================================================="
 
+# Sequential within-campaign protocol using --no-build against the locally packaged JAR:
+# runs all K=1 trials before all K=10 trials (do not claim randomized order or factorial crossing).
 for trial in 1 2 3; do
   echo ""
   echo "=========================================================="
-  echo "  Treatment B (Held Connection): Pool Size 1 — Trial $trial"
+  echo "  Stratum 8 (Held Connection): Pool Size 1 — Trial $trial"
   echo "=========================================================="
   BENCHMARK_RUN_SET="java21-orders-persistence-contention" \
   BENCHMARK_CONDITION="orders-held-pool-1" \
@@ -23,7 +25,7 @@ done
 for trial in 1 2 3; do
   echo ""
   echo "=========================================================="
-  echo "  Treatment B (Held Connection): Pool Size 10 — Trial $trial"
+  echo "  Stratum 8 (Held Connection): Pool Size 10 — Trial $trial"
   echo "=========================================================="
   BENCHMARK_RUN_SET="java21-orders-persistence-contention" \
   BENCHMARK_CONDITION="orders-held-pool-10" \

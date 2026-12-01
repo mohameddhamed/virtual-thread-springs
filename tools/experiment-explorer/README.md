@@ -112,20 +112,20 @@ When presenting to your academic supervisor, focus on the scientific software la
 
 ### Step 2: The Core Thesis Discovery (`02 · Synchronization Matrix`)
 - Direct attention to the two-panel comparison:
-  - **Left Panel:** Steady-state throughput is virtually unchanged between `synchronized` (1.967 req/s) and `ReentrantLock` (1.956 req/s hold-window, $\Delta = 0.56\%$; 1.964 req/s whole-run for both).
-  - **Right Panel:** All 108–110 `jdk.VirtualThreadPinned` events completely vanished with `ReentrantLock` (dropping to 0).
-- Explain the discovery: *eliminating JVM-level carrier pinning does not remove application-level mutual exclusion serialization (Amdahl's Law).*
-- Show the **ReentrantLock latency dispersion**: explain how AQS non-fair barging widens latency spread to 16–30 ms compared to object monitors ($\le 7.4\text{ ms}$).
+  - **Left Panel:** Constant-VU hold throughput is similar between `synchronized` (1.967 req/s, 177 completions) and `ReentrantLock` (1.956 req/s, 176 completions; observed-span whole-run 1.965 vs. 1.958 req/s).
+  - **Right Panel:** Qualifying `jdk.VirtualThreadPinned` events ($\ge 20\text{ ms}$) dropped from 108 to 0 with `ReentrantLock`.
+- Explain the discovery: *eliminating JVM-level carrier pinning does not remove application-level single-server mutual exclusion serialization ($\mu = 1/D$).*
+- Show the **ReentrantLock dispersion**: explain how descriptive sample SD across three run medians widened to $s = 16.34\text{ ms}$ ($\Delta = 29.19\text{ ms}$) vs. $s = 0.82\text{ ms}$ ($\Delta = 1.49\text{ ms}$) under `synchronized`.
 
 ### Step 3: Runtime Evolution (`03 · Java 21 vs Java 24`)
-- Show that **JEP 491 in Java 24 GA** eliminates object monitor pinning (0 events), but steady throughput remains capped at 1.97 req/s.
+- Show that **JEP 491 in Java 24 GA** removes qualifying object monitor pinning events ($\ge 20\text{ ms}$, 0 events), yet hold throughput remains capped at 1.967 req/s.
 - Highlight the **p95 latency jump from 4,983 ms to 9,001 ms**: explain that unpinned virtual threads now concurrently queue at the application lock, accumulating queueing delay at the tail.
 
 ### Step 4: Silent Carrier Starvation (`04 · JNI Native Boundary`)
 - Show the CPU utilization time series during blocking JNI calls (`nanosleep`):
-  - CPU averages **1.04%** during steady state.
-  - Zero `jdk.VirtualThreadPinned` events are recorded despite carrier pool starvation.
-  - Explain why: JNI blocking bypasses `Continuation.yield()`, exposing a critical blind spot in JFR observability.
+  - CPU averages **1.06%** (startup sample dropped) under Java 21.0.8.
+  - Zero qualifying `jdk.VirtualThreadPinned` events ($\ge 20\text{ ms}$) are recorded despite carrier occupation.
+  - Explain why: JNI blocking bypasses `Continuation.yield()`, exposing a blind spot in JFR pinning observability.
 
 ### Step 5: Trial Explorer & Evidence Traceability (`06 · Individual Trial Explorer`)
 - Select run `20261015-142534`.
@@ -135,7 +135,7 @@ When presenting to your academic supervisor, focus on the scientific software la
 ### Step 6: Engineering Migration Guidance & Triage Workbench (`07 · Migration Guidelines`)
 - Demonstrate the **8-tab interactive workbench** synthesizing Chapter 7:
   - **Tab 2 (Triage Wizard):** Walk through the non-short-circuiting 6-stage audit pipeline, triggering dynamic composite risk calculations and prescribed actions.
-  - **Tab 4 (Capacity Calculators):** Show the interactive Amdahl saturation curve and HikariCP pool sizing calculator with live empirical Stratum 8 overlay matching Little's Law within 5%.
+  - **Tab 4 (Capacity Calculators):** Show the interactive single-server saturation curve and HikariCP pool sizing calculator with live Stratum 8 overlay ($3.27$ / $32.60\text{ req/s}$; $14,898.6$ / $1,431.2\text{ ms}$) within Little's bound ($X \le K / E[T_{\text{lease}}]$).
   - **Tab 5 (Ecosystem Matrix):** Filter across the 14 verified dependencies to demonstrate risk classification (pgjdbc, MySQL 9.0, Jackson, Commons Pool 2, SQLite).
   - **Tab 6 (Refactoring Patterns):** Review production-grade Before vs. After Java diffs and explain the `CallerRunsPolicy` carrier-starvation trap.
   - **Tab 8 (Exportable Audit Report):** Generate and export comprehensive Markdown and JSON architectural audit reports.

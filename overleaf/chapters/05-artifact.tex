@@ -37,7 +37,7 @@ The source tree is organized under root package \texttt{com.\allowbreak thesis.\
 \subsection{Framework Bill of Materials and Pinned Dependencies}
 To eliminate version ambiguity, all runtime dependencies are statically pinned in \texttt{pom.xml}:
 \begin{itemize}
-  \item \textbf{Java Runtime:} OpenJDK 64-Bit Server VM (Azul Zulu 21.0.8 / OpenJDK 21.0.8, bytecode version 21). Comparative replication trials utilized OpenJDK 24.0.2 (build 24.0.2+12).
+  \item \textbf{Java Runtime:} OpenJDK 64-Bit Server VM (Azul Zulu 21.0.8 for Strata~1--7 and Azul Zulu 21.0.12.1 for Stratum~8, bytecode version 21). Comparative replication trials utilized OpenJDK 24.0.2 (build 24.0.2+12).
   \item \textbf{Framework Stack:} Spring Boot 3.5.12 pulling Spring Framework 6.2.x.
   \item \textbf{Embedded Servlet Container:} Apache Tomcat 10.1.52.
   \item \textbf{Connection Pool:} HikariCP 6.3.3.
@@ -63,7 +63,7 @@ Enabling \path{spring.threads.virtual.enabled: true} (Section~\ref{sec:motivatio
     \addlinespace
     Scheduler Binding & HotSpot carrier pool (\texttt{ForkJoinPool-1-worker-N}) & Direct OS kernel thread scheduling \\
     \addlinespace
-    Blocking Behavior & Continuation unmounts from carrier thread on blocking I/O or AQS park & Carrier OS thread remains physically blocked in kernel space \\
+    Blocking Behavior & Continuation unmounts from carrier thread on managed blocking I/O or AQS park & Carrier OS thread remains physically blocked in kernel space \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -108,11 +108,11 @@ When \texttt{nativeSleep(500)} executes (mechanics detailed in Section~\ref{sec:
 
 Relational persistence is implemented using Spring \texttt{JdbcTemplate} backed by HikariCP across an embedded H2 database and containerized PostgreSQL 15. The schema (\texttt{schema.sql}) defines two tables: \texttt{orders} and \texttt{products}, pre-populated at boot time.
 
-\subsection{Two-Treatment Factorial Persistence Design}
-To resolve the construct flaw identified in early exploratory trials (where simulated delay was uncoupled from connection leasing), \texttt{OrderService} was instrumented with a configurable persistence treatment flag (\texttt{demo.orders.hold-connection-during-delay}):
+\subsection{Held-Connection Persistence Design vs.\ Historical Pre-Acquisition Control}
+To isolate connection-pool contention in \texttt{OrderService} (unlike early exploratory runs where simulated delay occurred before connection checkout), \texttt{OrderService} provides a configurable persistence toggle (\texttt{demo.orders.hold-connection-during-delay}):
 \begin{itemize}
-  \item \textbf{Treatment A (Pre-Acquisition Delay, Unheld Baseline):} The $300\text{ ms}$ delay executes \emph{before} calling \texttt{jdbcTemplate.queryForList()}. The virtual thread holds zero database connections during sleep, unmounting cleanly. HikariCP pool occupancy is negligible ($L_{\text{pool}} \approx 0.0125\text{ connections}$), leaving the pool over 98\% idle.
-  \item \textbf{Treatment B (Connection-Held Delay, Saturated Contention):} The connection is acquired first via \texttt{jdbcTemplate.execute()}, and the $300\text{ ms}$ delay is held inside the active connection callback:
+  \item \textbf{Historical Pre-Acquisition Mode (\texttt{false}):} The $300\text{ ms}$ delay executes \emph{before} calling \texttt{jdbcTemplate.queryForList()}. The virtual thread holds zero database connections during sleep, leaving pool occupancy negligible ($L_{\text{pool}} \ll 1$). Note that the historical H2 campaign (\texttt{h2-pool-sensitivity}, Stratum~7) ran under a different scheduler and runtime (\texttt{parallelism=4}, JDK~21.0.8).
+  \item \textbf{Stratum~8 Held-Connection Mode (\texttt{true}):} Executed via \path{scripts/run_persistence_suite.sh} on Java~21.0.12.1 (\texttt{parallelism=1}) across Pool~1 and Pool~10; the connection is acquired first via \texttt{jdbcTemplate.execute()}, and the $300\text{ ms}$ delay is held inside the active callback:
 {\small
 \begin{verbatim}
 jdbcTemplate.execute((ConnectionCallback<...>) connection -> {
@@ -123,7 +123,7 @@ jdbcTemplate.execute((ConnectionCallback<...>) connection -> {
 }
 \end{itemize}
 
-Under Treatment~B, connection checkout duration is fixed at $T_{\text{hold}} = 0.300\text{ s}$ so that capacity follows Equation~\ref{eq:pool-capacity} ($X_{\text{max}} = K/T_{\text{hold}}$, giving theoretical ceilings of $3.33\text{ req/s}$ at $K=1$ and $33.3\text{ req/s}$ at $K=10$). Measured queue depths, throughput scaling, and JFR pinning counts are presented in Section~\ref{sec:results-rq2}.
+Under held-connection mode, injected callback sleep is fixed at $T_{\text{hold}} = 0.300\text{ s}$ so that capacity obeys Little's bound ($X \le K / E[T_{\text{lease}}]$, giving theoretical ceilings of $\le 3.33\text{ req/s}$ at $K=1$ and $\le 33.3\text{ req/s}$ at $K=10$ neglecting small SQL/pool overhead). Within-campaign Stratum~8 pool scaling, queue depths, and thresholded JFR pinning counts are presented in Section~\ref{sec:results-rq2}.
 
 \section{Request Context and ThreadLocal Lifecycle}
 \label{sec:threadlocal-lifecycle}
@@ -145,17 +145,17 @@ Benchmark execution was fully automated by \texttt{run-benchmark.sh}:
 \section{Verification Suite and Artifact Provenance Tooling}
 \label{sec:verification-tooling}
 
-The testbed is hardened with an automated JUnit 5 test suite executing 9 unit and integration tests across 3 classes with 100\% passing assertions (\texttt{./mvnw test} or \texttt{mvn test}):
+The testbed is hardened with an automated JUnit~5 test suite executing 13 unit and integration tests across 3 classes with 100\% passing assertions (\texttt{./mvnw test} or \texttt{mvn test}):
 \begin{itemize}
-  \item \texttt{ApplicationBehaviorTests}: Verifies Spring context, payment mutual exclusion across all six lock modes (\texttt{synchronized}, \texttt{ReentrantLock}, fair/semaphore, \texttt{none}), \texttt{ThreadLocal} headers, and orders (5 tests).
-  \item \texttt{NativeBlockingTests}: Validates JNI shared library loading, native downcalls, POSIX syscall behavior, and duration measurement (3 tests).
+  \item \texttt{ApplicationBehaviorTests}: Verifies Spring context, mutual exclusion via direct peak in-critical-section concurrency probes ($\max = 1$ across all five serialized modes vs.\ $>1$ for \texttt{none}), invalid lock-mode rejection, \texttt{ThreadLocal} cleanup on query failure, and interruption recovery (8 tests).
+  \item \texttt{NativeBlockingTests}: Validates JNI shared library loading, native downcalls, POSIX syscall duration, and invalid non-positive sleep rejection (4 tests).
   \item \texttt{VirtualThreadsDemoApplicationTests}: Validates full Spring Boot MVC context bootstrap and virtual thread executor wiring (1 test).
 \end{itemize}
 
-Furthermore, four standalone Python tools ensure complete reproducibility:
+Furthermore, standalone Python tools enforce reproducible metric verification and figure generation:
 \begin{itemize}
-  \item \texttt{scripts/generate\_artifact\_inventory.py}: Audits all 543 disk files in \texttt{results/}, generating the master ledger \texttt{docs/\allowbreak evidence-freeze/\allowbreak artifact-inventory.csv}.
-  \item \texttt{scripts/generate\_run\_family\_matrix.py}: Parses manifests to classify all 126 records into the 8 strata.
-  \item \texttt{scripts/recalculate\_metrics.py}: Streams through 150,000 raw k6 JSON lines to compute whole-run vs.\ steady-state hold-window metrics.
-  \item \texttt{scripts/validate\_normalized\_evidence.py}: Verifies the consolidated JSON evidence schema against cryptographic SHA-256 digests.
+  \item \texttt{scripts/\allowbreak generate\_\allowbreak artifact\_\allowbreak inventory.py}: Audits all 543 disk files in \texttt{results/}, generating \texttt{docs/\allowbreak evidence-freeze/\allowbreak artifact-inventory.csv}.
+  \item \texttt{scripts/\allowbreak generate\_\allowbreak run\_\allowbreak family\_\allowbreak matrix.py}: Parses manifests to classify all 126 records into the 8 strata.
+  \item \textbf{Metric and Figure Scripts:} Under \texttt{scripts/}, the Python modules \texttt{recalculate\_}\discretionary{}{}{}\texttt{metrics.py}, \texttt{analyze\_}\discretionary{}{}{}\texttt{persistence\_}\discretionary{}{}{}\texttt{results.py}, and \texttt{generate\_}\discretionary{}{}{}\texttt{thesis\_}\discretionary{}{}{}\texttt{figure\_}\discretionary{}{}{}\texttt{data.py} compute whole-run vs.\ constant-VU hold-window metrics and PGFPlots tables under the unified nearest-rank \texttt{http\_req\_duration} contract.
+  \item \texttt{scripts/\allowbreak validate\_\allowbreak normalized\_\allowbreak evidence.py} and \texttt{scripts/\allowbreak build\_\allowbreak reviewer\_\allowbreak bundle.py}: Verify SHA-256 digests across the admitted corpus and package the raw-evidence tarball and redacted scientific reviewer bundle.
 \end{itemize}

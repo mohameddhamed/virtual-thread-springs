@@ -116,7 +116,7 @@ The Virtual Threads Experiment Explorer is an interactive, read-only scientific 
 
 Every experiment utilizes a closed-loop staged load profile executed via k6:
 - **Ramp-Up Interval:** $t \in [0.0\text{ s}, 15.0\text{ s})$ — concurrency ramps from 0 to target VUs (10 or 50).
-- **Hold Window (Steady-State):** $t \in [15.0\text{ s}, 45.0\text{ s}]$ — constant nominal concurrency held for exactly 30.0 seconds.
+- **Hold Window (Constant-VU Stage):** $t \in [15.0\text{ s}, 45.0\text{ s}]$ — constant nominal concurrency held for exactly 30.0 seconds (evaluated against completion timestamps; not proof of JVM warm-up stationarity).
 - **Ramp-Down Interval:** $t \in (45.0\text{ s}, 55.0\text{ s}]$ — concurrency steps down to 0.
 
 ### Epistemic Methodological Mandate:
@@ -171,9 +171,9 @@ All experimental evidence in the repository is partitioned into eight non-overla
 7. **Stratum 7 — Excluded / Methodologically Flawed Persistence Pilots (13 runs):**
    * Suites: H2 pool sensitivity (6 runs), Docker PostgreSQL (6 runs), aborted run 142557 (1 run).
    * **Methodological Flaw (Treatment A):** In these early persistence runs, the blocking sleep occurred *before* acquiring a JDBC connection, resulting in pool idle rates $>98\%$. Classified as excluded for pool contention evaluation.
-8. **Stratum 8 — Two-Treatment Factorial Relational Persistence Ablation (6 runs):**
+8. **Stratum 8 — Held-Connection Persistence Pool Scaling (6 runs):**
    * Suite: `java21-orders-persistence-contention`.
-   * **Treatment B (Active Contention):** Evaluates true connection pool contention by holding the JDBC connection across a 300 ms blocking delay via `ConnectionCallback`. HikariCP pool sizes 1 vs 10 under 50 VUs with Actuator pool telemetry and companion JFR.
+   * **Treatment B (Active Contention):** Evaluates within-campaign connection pool scaling by holding the JDBC connection across a 300 ms blocking delay via `ConnectionCallback`. HikariCP pool sizes 1 vs 10 under 50 VUs with Actuator pool telemetry and companion JFR.
 
 ---
 
@@ -198,15 +198,15 @@ Synthesizes Chapter 7 Migration Guidance, the Claim-to-Evidence Ledger, and empi
 
 ### 7.2 Analytical Queueing Math Contracts
 * `calculate_service_demand_capacity(service_demand_ms, concurrent_vus, think_time_ms)`:
-  * Amdahl's Law theoretical capacity ceiling: $X_{\text{max}} = 1 / S$.
+  * Single-server serialization capacity bound: $X_{\text{max}} = 1 / S$ (Amdahl's Law limits parallel speedup across serial vs. parallel components; a purely critical-section-bound endpoint is governed directly by single-server service capacity $\mu = 1 / S$).
   * Interactive Response Time Law (Little's Law closed-loop equilibrium): $R = (N / X) - Z = N \times S$ (when $Z=0$).
-  * Calibrated against Stratum 1 (PaymentService mutex): $S = 500\text{ ms}, N = 10 \implies X = 2.0\text{ req/s}, R = 5,000\text{ ms}$ (matches empirical $1.97\text{ req/s}$ and $4,960\text{ ms}$ within 2%).
+  * Calibrated against Stratum 1 (PaymentService mutex): $S = 500\text{ ms}, N = 10 \implies \mu = 2.0\text{ req/s}, R = 5,000\text{ ms}$ (matches empirical $1.967$ / $1.956\text{ req/s}$ and $4,966.7$ / $4,981.8\text{ ms}$ within 2%).
 * `calculate_downstream_pool_capacity(pool_size, hold_time_ms, concurrent_vus, connection_timeout_ms, arrival_rate_rps)`:
-  * Downstream Bottleneck Shift (Little's Law for $K$ parallel servers): $X_{\text{max}} = K / T_{\text{hold}}$.
+  * Little's operational pool capacity bound ($K$ parallel servers): $X \le K / E[T_{\text{lease}}]$.
   * Saturated closed-loop response time: $R = (N / K) \times T_{\text{hold}}$, queue wait $W_q = (N/K - 1) \times T_{\text{hold}}$.
-  * Calibrated against Stratum 8 (Orders persistence contention):
-    * Pool 1 ($K=1, T_{\text{hold}}=300\text{ ms}, N=50$): $X = 3.33\text{ req/s}, R = 15,000\text{ ms}$ (empirical $3.27\text{ req/s}, 15,123\text{ ms}$).
-    * Pool 10 ($K=10, T_{\text{hold}}=300\text{ ms}, N=50$): $X = 33.33\text{ req/s}, R = 1,500\text{ ms}$ (empirical $32.60\text{ req/s}, 1,431\text{ ms}$).
+  * Calibrated against Stratum 8 (Orders held-connection persistence scaling, unified nearest-rank `http_req_duration`):
+    * Pool 1 ($K=1, T_{\text{hold}}=300\text{ ms}, N=50$): $X_{\text{max}} = 3.33\text{ req/s}, R = 15,000\text{ ms}$ (empirical $3.27\text{ req/s}$, mean hold $p50 = 14,898.6\text{ ms}$).
+    * Pool 10 ($K=10, T_{\text{hold}}=300\text{ ms}, N=50$): $X_{\text{max}} = 33.33\text{ req/s}, R = 1,500\text{ ms}$ (empirical $32.60\text{ req/s}$, mean hold $p50 = 1,431.2\text{ ms}$).
   * Open-loop timeout cascade detection: flags timeout vulnerability when $W_q > \text{connectionTimeout}$.
 * `calculate_threadlocal_heap_footprint(concurrent_virtual_threads, context_payload_kb, platform_pool_workers)`:
   * Bounded platform pool: $M_{\text{platform}} = N_{\text{workers}} \times M_{\text{context}}$.

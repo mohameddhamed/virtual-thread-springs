@@ -66,6 +66,8 @@ def test_stratum8_verified_series_and_summary():
     summary = summarize_stratum8_k6(results_dir)
     assert round(summary[1]["steady_tp"], 2) == 3.27
     assert round(summary[10]["steady_tp"], 2) == 32.60
+    assert round(summary[1]["steady_p50"], 1) == 14898.6
+    assert round(summary[10]["steady_p50"], 1) == 1431.2
 
 
 def test_generated_tex_file_is_up_to_date():
