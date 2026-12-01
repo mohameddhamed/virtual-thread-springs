@@ -1,6 +1,6 @@
 # Virtual Thread Springs — Spring Boot + Java 21
 
-> 📄 **MSc Thesis Document:** The complete compiled 93-page thesis PDF (with Dedication & Acknowledgments front matter; 62 chapter pages, Arabic pp. 1–65 from Contents through Chapter 8) is located at [**`overleaf/main.pdf`**](overleaf/main.pdf) ([Direct Download](https://raw.githubusercontent.com/mohameddhamed/virtual-thread-springs/acknowledgments/overleaf/main.pdf)).  
+> 📄 **MSc Thesis Document:** The complete compiled 93-page thesis PDF (with Dedication & Acknowledgments front matter; 62 chapter pages, Arabic pp. 1–65 from Contents through Chapter 8) is located at [**`overleaf/main.pdf`**](overleaf/main.pdf) ([Direct Download](https://raw.githubusercontent.com/mohameddhamed/virtual-thread-springs/thesis-release/overleaf/main.pdf)).  
 > 🛠️ **LaTeX Sources:** Complete TeX Live 2025 source tree is located in [**`overleaf/`**](overleaf/).
 
 A research demo application built for the thesis:
